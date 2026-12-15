@@ -1,15 +1,16 @@
 import { prisma } from "@/lib/prisma";
 import type { AlcoholTest, GpsDriverSession } from "@prisma/client";
+import { toDateStr, bangkokDayRange } from "@/lib/date";
 
 const RETRY_MERGE_MS = 60 * 60 * 1000; // 1 hour — agreed clustering window
 const MAX_TOUCHPOINTS_PER_DAY = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
+// `date` can be any instant — what matters is which Bangkok calendar day
+// it falls on. Never use server-local setHours/getDate here: Thailand has
+// no DST, so this is always exactly a 24h window.
 function dayRange(date: Date) {
-  const start = new Date(date);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-  return { start, end };
+  return bangkokDayRange(toDateStr(date));
 }
 
 // Collapses a day's raw alcohol-test blows into "touchpoints": consecutive
@@ -131,7 +132,7 @@ export function computeAttendanceDay(
 }
 
 function isSameCalendarDay(a: Date, b: Date) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  return toDateStr(a) === toDateStr(b);
 }
 
 async function upsertComputedDay(employeeId: string, date: Date, computed: ComputedDay) {
@@ -200,8 +201,9 @@ export async function recomputeAttendanceRange(
       : Promise.resolve([] as GpsDriverSession[]),
   ]);
 
-  for (let day = new Date(rangeStart); day < rangeEnd; day.setDate(day.getDate() + 1)) {
-    const { start, end } = dayRange(day);
+  for (let dayMs = rangeStart.getTime(); dayMs < rangeEnd.getTime(); dayMs += DAY_MS) {
+    const start = new Date(dayMs);
+    const end = new Date(dayMs + DAY_MS);
     const tests = allTests.filter((t) => t.checkinAt >= start && t.checkinAt < end);
     const sessions = allSessions.filter((s) => s.startTime >= start && s.startTime < end);
     const computed = computeAttendanceDay(tests, sessions, isSameCalendarDay(start, today));

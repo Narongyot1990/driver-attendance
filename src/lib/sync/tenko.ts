@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { parseBangkok } from "@/lib/date";
 import { fetchAlcoholReport } from "@/lib/tenko/reports";
 
 // Pulls TENKO alcohol-check records for [startDate, endDate] (inclusive,
@@ -15,7 +16,7 @@ export async function syncTenkoRange(startDate: string, endDate: string = startD
       where: { externalId: r.id },
       update: {
         employeeCode: r.employee_code,
-        checkinAt: new Date(r.checkin_at),
+        checkinAt: parseBangkok(r.checkin_at),
         alcoholValue: r.alcohol,
         alcState: r.alc_state,
         notePass: r.note_pass,
@@ -28,7 +29,7 @@ export async function syncTenkoRange(startDate: string, endDate: string = startD
       create: {
         externalId: r.id,
         employeeCode: r.employee_code,
-        checkinAt: new Date(r.checkin_at),
+        checkinAt: parseBangkok(r.checkin_at),
         alcoholValue: r.alcohol,
         alcState: r.alc_state,
         notePass: r.note_pass,

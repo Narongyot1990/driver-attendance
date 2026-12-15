@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import DriverCalendar from "@/components/DriverCalendar";
 import { getDriverMonthData } from "@/lib/attendance/queries";
 import { buildMonthCalendar, buildDayDetail, leadingBlankCount } from "@/lib/attendance/view-model";
+import { todayBangkok } from "@/lib/date";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +14,9 @@ function initials(firstName: string, lastName: string) {
 export default async function DriverDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth() + 1;
+  const [todayYear, todayMonth, todayDate] = todayBangkok().split("-").map(Number);
+  const year = todayYear;
+  const month = todayMonth;
 
   const data = await getDriverMonthData(id, year, month);
   if (!data) notFound();
@@ -26,7 +27,7 @@ export default async function DriverDetailPage({ params }: { params: Promise<{ i
   for (const d of days) {
     detailsByDate[d.date] = buildDayDetail(year, month, d.date, attendanceDays, alcoholTests, gpsSessions);
   }
-  const defaultSelected = now.getMonth() + 1 === month && now.getFullYear() === year ? now.getDate() : 1;
+  const defaultSelected = todayDate;
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-5 px-6 py-8">
@@ -43,7 +44,7 @@ export default async function DriverDetailPage({ params }: { params: Promise<{ i
             {employee.firstName} {employee.lastName}
           </h1>
           <div className="text-xs text-gray-500">
-            {employee.id} &middot; {now.toLocaleString("en-US", { month: "long", year: "numeric" })}
+            {employee.id} &middot; {new Date(year, month - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" })}
           </div>
         </div>
       </div>

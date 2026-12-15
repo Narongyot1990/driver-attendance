@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getDriverTransactionReport } from "@/lib/dtc/client";
-import { toDateStr } from "@/lib/date";
+import { toDateStr, parseBangkok } from "@/lib/date";
 
 // DTC's getDriverTransactionReport is fine for the whole fleet over ONE
 // day, but gets dramatically slower as (days * drivers) grows — 5 drivers
@@ -43,13 +43,13 @@ async function syncDtcOneDay(date: string, driverCardIds: string[]): Promise<num
 
   for (const r of rows) {
     await prisma.gpsDriverSession.upsert({
-      where: { driverCardId_startTime: { driverCardId: r.driver_card_id, startTime: new Date(r.start_time) } },
+      where: { driverCardId_startTime: { driverCardId: r.driver_card_id, startTime: parseBangkok(r.start_time) } },
       update: {
         driverPersonalCard: r.driver_personalcard,
         gpsId: r.gps_id,
         truckName: r.truck_name,
         truckLicense: r.truck_license,
-        endTime: new Date(r.end_time),
+        endTime: parseBangkok(r.end_time),
         raw: r as object,
       },
       create: {
@@ -58,8 +58,8 @@ async function syncDtcOneDay(date: string, driverCardIds: string[]): Promise<num
         gpsId: r.gps_id,
         truckName: r.truck_name,
         truckLicense: r.truck_license,
-        startTime: new Date(r.start_time),
-        endTime: new Date(r.end_time),
+        startTime: parseBangkok(r.start_time),
+        endTime: parseBangkok(r.end_time),
         raw: r as object,
       },
     });

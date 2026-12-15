@@ -1,9 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import type { AttendanceDay } from "@prisma/client";
+import { toDateStr, toTimeStr, bangkokMidnight, todayBangkok } from "@/lib/date";
 
+// [start, end) UTC instants covering one Bangkok calendar month.
 function monthRange(year: number, month: number) {
-  const start = new Date(year, month - 1, 1);
-  const end = new Date(year, month, 1);
+  const start = bangkokMidnight(`${year}-${String(month).padStart(2, "0")}-01`);
+  const nextMonth = month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 };
+  const end = bangkokMidnight(`${nextMonth.year}-${String(nextMonth.month).padStart(2, "0")}-01`);
   return { start, end };
 }
 
@@ -21,20 +24,21 @@ export type OverviewDriver = {
 
 function fmtTime(d: Date | null) {
   if (!d) return null;
-  return d.toTimeString().slice(0, 5);
+  return toTimeStr(d);
 }
 
 function isSameDate(a: Date, b: Date) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  return toDateStr(a) === toDateStr(b);
 }
 
 // One row per active employee: today's status plus this-month counts.
 // Deliberately 2 queries total, not 2-per-employee — this page is read by
 // everyone every time it loads, so it has to stay flat as headcount grows.
 export async function getOverviewDrivers(): Promise<OverviewDriver[]> {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const { start: monthStart, end: monthEnd } = monthRange(now.getFullYear(), now.getMonth() + 1);
+  const todayStr = todayBangkok();
+  const today = bangkokMidnight(todayStr);
+  const [year, month] = todayStr.split("-").map(Number);
+  const { start: monthStart, end: monthEnd } = monthRange(year, month);
 
   const [employees, monthRows] = await Promise.all([
     prisma.employee.findMany({ where: { active: true }, orderBy: { id: "asc" } }),
