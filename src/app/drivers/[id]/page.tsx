@@ -1,60 +1,80 @@
-import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import AttendanceMonthPicker, { AttendanceMonthLoading, AttendanceMonthUnavailable } from "@/components/AttendanceMonthPicker";
 import DriverCalendar from "@/components/DriverCalendar";
-import { getDriverMonthData } from "@/lib/attendance/queries";
+import NavigationLink from "@/components/NavigationLink";
+import { prisma } from "@/lib/prisma";
+import { getDriverMonthAttendance } from "@/lib/attendance/queries";
+import { resolveAttendanceMonth, type AttendanceMonth } from "@/lib/attendance/month";
 import { buildMonthCalendar, buildDayDetail, leadingBlankCount } from "@/lib/attendance/view-model";
-import { todayBangkok } from "@/lib/date";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-function initials(firstName: string, lastName: string) {
-  return `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase();
-}
-
-export default async function DriverDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-
-  const [todayYear, todayMonth, todayDate] = todayBangkok().split("-").map(Number);
-  const year = todayYear;
-  const month = todayMonth;
-
-  const data = await getDriverMonthData(id, year, month);
-  if (!data) notFound();
-  const { employee, attendanceDays, alcoholTests, gpsSessions } = data;
-
-  const days = buildMonthCalendar(year, month, attendanceDays);
-  const detailsByDate: Record<number, ReturnType<typeof buildDayDetail>> = {};
-  for (const d of days) {
-    detailsByDate[d.date] = buildDayDetail(year, month, d.date, attendanceDays, alcoholTests, gpsSessions);
-  }
-  const defaultSelected = todayDate;
+export default async function DriverDetailPage({ params, searchParams }: PageProps<"/drivers/[id]">) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const month = resolveAttendanceMonth(query.month);
+  const employee = await prisma.employee.findUnique({
+    where: { id },
+    select: { id: true, firstName: true, lastName: true, nationalId: true },
+  });
+  if (!employee) notFound();
+  const path = `/drivers/${encodeURIComponent(id)}`;
+  const initials = `${employee.firstName[0] ?? ""}${employee.lastName[0] ?? ""}`.toUpperCase();
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5 px-6 py-8">
-      <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-700">
+    <main className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-3 py-4 sm:px-6 sm:py-6">
+      <NavigationLink href={`/?month=${month.key}`} className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-700">
         &larr; Back to all drivers
-      </Link>
+      </NavigationLink>
 
-      <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gray-200 text-sm font-bold text-gray-600">
-          {initials(employee.firstName, employee.lastName)}
-        </div>
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">
-            {employee.firstName} {employee.lastName}
-          </h1>
-          <div className="text-xs text-gray-500">
-            {employee.id} &middot; {new Date(year, month - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" })}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gray-200 text-xs font-bold text-gray-600 sm:size-10">
+            {initials}
+          </div>
+          <div>
+            <h1 className="text-lg leading-tight font-bold wrap-anywhere text-gray-900 sm:text-xl">
+              {employee.firstName} {employee.lastName}
+            </h1>
+            <div className="text-xs text-gray-500">{employee.id}</div>
           </div>
         </div>
+        <AttendanceMonthPicker path={path} month={month.key} currentMonth={month.currentMonth} compact />
       </div>
 
-      <DriverCalendar
-        days={days}
-        leadingBlanks={leadingBlankCount(year, month)}
-        detailsByDate={detailsByDate}
-        defaultSelected={defaultSelected}
-      />
-    </div>
+      <Suspense key={month.key} fallback={<AttendanceMonthLoading />}>
+        <DriverResults employeeId={id} nationalId={employee.nationalId} month={month} path={path} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function DriverResults({ employeeId, nationalId, month, path }: {
+  employeeId: string;
+  nationalId: string | null;
+  month: AttendanceMonth;
+  path: string;
+}) {
+  const data = await getDriverMonthAttendance(employeeId, nationalId, month);
+  if (!data) return <AttendanceMonthUnavailable path={path} month={month.key} />;
+
+  const { attendanceDays, alcoholTests, gpsSessions } = data;
+  const { year, month: monthNumber, today } = month;
+  const days = buildMonthCalendar(year, monthNumber, attendanceDays, today);
+  const detailsByDate = Object.fromEntries(days.map(({ date }) => [
+    date,
+    buildDayDetail(year, monthNumber, date, attendanceDays, alcoholTests, gpsSessions, today),
+  ]));
+  const defaultSelected = month.isCurrent ? Number(today.slice(-2)) : Number(attendanceDays.at(-1)?.date.slice(-2) ?? 1);
+  return (
+    <DriverCalendar
+      monthLabel={new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "Asia/Bangkok" }).format(month.start)}
+      days={days}
+      leadingBlanks={leadingBlankCount(year, monthNumber)}
+      detailsByDate={detailsByDate}
+      defaultSelected={defaultSelected}
+      todayDate={month.isCurrent ? Number(today.slice(-2)) : undefined}
+    />
   );
 }

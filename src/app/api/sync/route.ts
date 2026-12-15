@@ -1,9 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { syncTenkoRange } from "@/lib/sync/tenko";
 import { syncDtcRange } from "@/lib/sync/dtc";
-import { recomputeAttendanceRange } from "@/lib/attendance/compute";
-import { toDateStr } from "@/lib/date";
+import { bangkokMidnight, toDateStr, todayBangkok } from "@/lib/date";
 
 // Vercel hard-caps a serverless function's run time per plan (Hobby: 60s,
 // regardless of this setting). DTC's own pacing (~21s/day, see
@@ -14,24 +11,13 @@ import { toDateStr } from "@/lib/date";
 export const maxDuration = 60;
 const MAX_DAYS_PER_CALL = 2;
 
-function todayISO() {
-  return toDateStr(new Date());
+function isDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const day = bangkokMidnight(value);
+  return Number.isFinite(+day) && toDateStr(day) === value;
 }
 
-async function runWithConcurrency<T>(tasks: (() => Promise<T>)[], limit: number): Promise<T[]> {
-  const results: T[] = new Array(tasks.length);
-  let next = 0;
-  async function worker() {
-    while (next < tasks.length) {
-      const i = next++;
-      results[i] = await tasks[i]();
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
-  return results;
-}
-
-// Manual trigger for now:
+// Manual trigger for DTC. Attendance reads TENKO directly.
 //   POST /api/sync                                  -> just today
 //   POST /api/sync?date=2026-12-15                  -> just that day
 //   POST /api/sync?start=2026-12-14&end=2026-12-15   -> a short range
@@ -40,13 +26,17 @@ async function runWithConcurrency<T>(tasks: (() => Promise<T>)[], limit: number)
 // for the "last run" bookkeeping already in place for that).
 export async function POST(req: NextRequest) {
   const single = req.nextUrl.searchParams.get("date");
-  const rawStart = req.nextUrl.searchParams.get("start") ?? single ?? todayISO();
-  const rawEnd = req.nextUrl.searchParams.get("end") ?? single ?? todayISO();
+  const today = todayBangkok();
+  const rawStart = req.nextUrl.searchParams.get("start") ?? single ?? today;
+  const rawEnd = req.nextUrl.searchParams.get("end") ?? single ?? today;
+  if (!isDate(rawStart) || !isDate(rawEnd) || rawStart > rawEnd) {
+    return NextResponse.json({ ok: false, error: "Expected a valid date or an ascending date range (YYYY-MM-DD)." }, { status: 400 });
+  }
 
-  const start = new Date(`${rawStart}T00:00:00`);
-  const requestedEnd = new Date(`${rawEnd}T00:00:00`);
+  const start = bangkokMidnight(rawStart);
+  const requestedEnd = bangkokMidnight(rawEnd);
   const cappedEnd = new Date(start);
-  cappedEnd.setDate(cappedEnd.getDate() + (MAX_DAYS_PER_CALL - 1));
+  cappedEnd.setUTCDate(cappedEnd.getUTCDate() + (MAX_DAYS_PER_CALL - 1));
   const end = requestedEnd < cappedEnd ? requestedEnd : cappedEnd;
 
   const startDate = toDateStr(start);
@@ -54,25 +44,17 @@ export async function POST(req: NextRequest) {
   const truncated = end < requestedEnd;
 
   try {
-    const [tenko, dtc] = await Promise.all([syncTenkoRange(startDate, endDate), syncDtcRange(startDate, endDate)]);
-
-    const employees = await prisma.employee.findMany({ where: { active: true } });
-    await runWithConcurrency(
-      employees.map((e) => () => recomputeAttendanceRange(e.id, e.id, e.nationalId, start, end)),
-      5,
-    );
+    const dtc = await syncDtcRange(startDate, endDate);
 
     return NextResponse.json({
       ok: true,
       startDate,
       endDate,
-      tenko,
       dtc,
-      employeesRecomputed: employees.length,
       ...(truncated && {
         note: `Requested up to ${rawEnd}, but one call only processes ${MAX_DAYS_PER_CALL} day(s) (DTC is too slow for a wide multi-day, multi-driver range in one request — see lib/sync/dtc.ts). Call again with start=${(() => {
           const next = new Date(end);
-          next.setDate(next.getDate() + 1);
+          next.setUTCDate(next.getUTCDate() + 1);
           return toDateStr(next);
         })()} to continue, or run scripts/backfill.ts locally for a full historical range.`,
       }),

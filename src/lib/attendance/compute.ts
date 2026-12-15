@@ -1,24 +1,16 @@
-import { prisma } from "@/lib/prisma";
-import type { AlcoholTest, GpsDriverSession } from "@prisma/client";
-import { toDateStr, bangkokDayRange } from "@/lib/date";
+import type { GpsDriverSession } from "@prisma/client";
+
+export type AlcoholScan = { checkinAt: Date; alcState: number; alcoholValue: number };
+export type DrivingSession = Pick<GpsDriverSession, "startTime" | "endTime" | "truckLicense" | "truckName">;
 
 const RETRY_MERGE_MS = 60 * 60 * 1000; // 1 hour — agreed clustering window
 const MAX_TOUCHPOINTS_PER_DAY = 5;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-// `date` can be any instant — what matters is which Bangkok calendar day
-// it falls on. Never use server-local setHours/getDate here: Thailand has
-// no DST, so this is always exactly a 24h window.
-function dayRange(date: Date) {
-  return bangkokDayRange(toDateStr(date));
-}
-
 // Collapses a day's raw alcohol-test blows into "touchpoints": consecutive
 // scans less than an hour apart count as one real attempt (retries), per
 // the retry window we agreed on. Returns touchpoints sorted by time.
-function clusterAlcoholTests(tests: AlcoholTest[]): AlcoholTest[][] {
+function clusterAlcoholTests(tests: AlcoholScan[]): AlcoholScan[][] {
   const sorted = [...tests].sort((a, b) => a.checkinAt.getTime() - b.checkinAt.getTime());
-  const clusters: AlcoholTest[][] = [];
+  const clusters: AlcoholScan[][] = [];
 
   for (const t of sorted) {
     const last = clusters[clusters.length - 1];
@@ -44,8 +36,8 @@ export type ComputedDay = {
 // The core join: TENKO touchpoints decide check-in/check-out, DTC driver
 // sessions decide how much driving happened and in which vehicles.
 export function computeAttendanceDay(
-  tests: AlcoholTest[],
-  sessions: GpsDriverSession[],
+  tests: AlcoholScan[],
+  sessions: DrivingSession[],
   isToday: boolean,
 ): ComputedDay {
   const clusters = clusterAlcoholTests(tests);
@@ -129,84 +121,4 @@ export function computeAttendanceDay(
     vehiclesUsed,
     flagReason: `${clusters.length} touchpoints logged — needs manual review.`,
   };
-}
-
-function isSameCalendarDay(a: Date, b: Date) {
-  return toDateStr(a) === toDateStr(b);
-}
-
-async function upsertComputedDay(employeeId: string, date: Date, computed: ComputedDay) {
-  await prisma.attendanceDay.upsert({
-    where: { employeeId_date: { employeeId, date } },
-    update: {
-      status: computed.status,
-      checkInAt: computed.checkInAt,
-      checkInSource: computed.checkInAt ? "TENKO" : null,
-      checkOutAt: computed.checkOutAt,
-      checkOutSource: computed.checkOutAt ? "TENKO" : null,
-      drivingMinutes: computed.drivingMinutes,
-      vehiclesUsed: computed.vehiclesUsed,
-      flagReason: computed.flagReason,
-      computedAt: new Date(),
-    },
-    create: {
-      employeeId,
-      date,
-      status: computed.status,
-      checkInAt: computed.checkInAt,
-      checkInSource: computed.checkInAt ? "TENKO" : null,
-      checkOutAt: computed.checkOutAt,
-      checkOutSource: computed.checkOutAt ? "TENKO" : null,
-      drivingMinutes: computed.drivingMinutes,
-      vehiclesUsed: computed.vehiclesUsed,
-      flagReason: computed.flagReason,
-    },
-  });
-}
-
-// Recomputes and upserts AttendanceDay for one employee on one date, from
-// whatever AlcoholTest / GpsDriverSession rows are already in the DB.
-export async function recomputeAttendanceDay(employeeId: string, employeeCode: string, nationalId: string | null, date: Date) {
-  const { start, end } = dayRange(date);
-  const isToday = isSameCalendarDay(start, new Date());
-
-  const [tests, sessions] = await Promise.all([
-    prisma.alcoholTest.findMany({ where: { employeeCode, checkinAt: { gte: start, lt: end } } }),
-    nationalId
-      ? prisma.gpsDriverSession.findMany({ where: { driverPersonalCard: nationalId, startTime: { gte: start, lt: end } } })
-      : Promise.resolve([] as GpsDriverSession[]),
-  ]);
-
-  await upsertComputedDay(employeeId, start, computeAttendanceDay(tests, sessions, isToday));
-}
-
-// Same result as calling recomputeAttendanceDay once per day in
-// [startDate, endDate], but only 2 reads total instead of 2-per-day —
-// this is what the sync route uses for a month-wide backfill.
-export async function recomputeAttendanceRange(
-  employeeId: string,
-  employeeCode: string,
-  nationalId: string | null,
-  startDate: Date,
-  endDate: Date,
-) {
-  const { start: rangeStart } = dayRange(startDate);
-  const { end: rangeEnd } = dayRange(endDate);
-  const today = new Date();
-
-  const [allTests, allSessions] = await Promise.all([
-    prisma.alcoholTest.findMany({ where: { employeeCode, checkinAt: { gte: rangeStart, lt: rangeEnd } } }),
-    nationalId
-      ? prisma.gpsDriverSession.findMany({ where: { driverPersonalCard: nationalId, startTime: { gte: rangeStart, lt: rangeEnd } } })
-      : Promise.resolve([] as GpsDriverSession[]),
-  ]);
-
-  for (let dayMs = rangeStart.getTime(); dayMs < rangeEnd.getTime(); dayMs += DAY_MS) {
-    const start = new Date(dayMs);
-    const end = new Date(dayMs + DAY_MS);
-    const tests = allTests.filter((t) => t.checkinAt >= start && t.checkinAt < end);
-    const sessions = allSessions.filter((s) => s.startTime >= start && s.startTime < end);
-    const computed = computeAttendanceDay(tests, sessions, isSameCalendarDay(start, today));
-    await upsertComputedDay(employeeId, start, computed);
-  }
 }

@@ -1,191 +1,222 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { CalendarDay, DayDetail, DayStatus } from "@/lib/attendance/view-model";
+import { toDateStr, toTimeStr } from "@/lib/date";
 
-const dayPalette: Record<
-  DayStatus,
-  { bg: string; border: string; dateColor: string; fg: string; markBg: string; markFg: string; mark: string }
-> = {
-  COMPLETE: { bg: "bg-white", border: "border border-gray-200", dateColor: "text-gray-900", fg: "text-gray-500", markBg: "bg-emerald-100", markFg: "text-emerald-700", mark: "✓" },
-  IN_PROGRESS: { bg: "bg-blue-50", border: "border-[1.5px] border-blue-300", dateColor: "text-blue-700", fg: "text-blue-800", markBg: "bg-blue-200", markFg: "text-blue-700", mark: "●" },
-  NEEDS_REVIEW: { bg: "bg-amber-50", border: "border border-amber-300", dateColor: "text-amber-800", fg: "text-amber-800", markBg: "bg-amber-200", markFg: "text-amber-800", mark: "!" },
-  ABSENT: { bg: "bg-red-50", border: "border border-red-200", dateColor: "text-red-800", fg: "text-red-800", markBg: "bg-red-200", markFg: "text-red-800", mark: "✕" },
-  DAY_OFF: { bg: "bg-gray-50", border: "border border-gray-100", dateColor: "text-gray-400", fg: "text-gray-400", markBg: "bg-gray-200", markFg: "text-gray-400", mark: "-" },
-  FUTURE: { bg: "bg-white", border: "border border-dashed border-gray-200", dateColor: "text-gray-300", fg: "text-gray-300", markBg: "bg-gray-100", markFg: "text-gray-300", mark: "·" },
+const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const timelineDate = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Bangkok",
+});
+
+const dayStyles: Record<DayStatus, { label: string; mark: string; tone: string }> = {
+  COMPLETE: { label: "Checked out", mark: "✓", tone: "bg-emerald-100 text-emerald-800" },
+  IN_PROGRESS: { label: "On shift", mark: "•", tone: "bg-blue-100 text-blue-800" },
+  NEEDS_REVIEW: { label: "Review", mark: "!", tone: "bg-amber-100 text-amber-900" },
+  ABSENT: { label: "No data", mark: "×", tone: "bg-rose-100 text-rose-800" },
+  DAY_OFF: { label: "Day off", mark: "–", tone: "bg-gray-100 text-gray-600" },
+  FUTURE: { label: "Upcoming", mark: "", tone: "bg-gray-100 text-gray-600" },
 };
+const calendarLegend = ["COMPLETE", "IN_PROGRESS", "NEEDS_REVIEW", "ABSENT", "DAY_OFF"] as const;
 
 const flagTone = {
-  info: "border-blue-200 bg-blue-50 text-blue-700",
-  warn: "border-amber-200 bg-amber-50 text-amber-800",
-  error: "border-red-200 bg-red-50 text-red-800",
-  neutral: "border-gray-100 bg-gray-50 text-gray-400",
-} as const;
+  info: "border-blue-200 bg-blue-50 text-blue-900",
+  warn: "border-amber-200 bg-amber-50 text-amber-900",
+  error: "border-rose-200 bg-rose-50 text-rose-900",
+  neutral: "border-gray-200 bg-gray-50 text-gray-700",
+};
 
 const sourceStyle = {
   TENKO: "bg-teal-100 text-teal-800",
-  DTC_GPS: "bg-indigo-100 text-indigo-700",
-} as const;
+  DTC_GPS: "bg-indigo-100 text-indigo-800",
+};
 
-const sourceDot = {
-  TENKO: "bg-emerald-500",
-  DTC_GPS: "bg-blue-500",
-} as const;
-
-export default function DriverCalendar({
-  days,
-  leadingBlanks,
-  detailsByDate,
-  defaultSelected,
-}: {
+export default function DriverCalendar({ monthLabel, days, leadingBlanks, detailsByDate, defaultSelected, todayDate }: {
+  monthLabel: string;
   days: CalendarDay[];
   leadingBlanks: number;
   detailsByDate: Record<number, DayDetail>;
   defaultSelected: number;
+  todayDate?: number;
 }) {
   const [selectedDate, setSelectedDate] = useState(defaultSelected);
+  const day = days[selectedDate - 1];
   const detail = detailsByDate[selectedDate];
-
-  const kpis = useMemo(() => {
-    const acc = { workdays: 0, complete: 0, review: 0, absent: 0, off: 0 };
-    for (const d of days) {
-      if (d.status === "DAY_OFF") acc.off++;
-      else if (d.status === "FUTURE") continue;
-      else {
-        acc.workdays++;
-        if (d.status === "COMPLETE" || d.status === "IN_PROGRESS") acc.complete++;
-        else if (d.status === "NEEDS_REVIEW") acc.review++;
-        else if (d.status === "ABSENT") acc.absent++;
-      }
-    }
-    return acc;
-  }, [days]);
+  const totals = { COMPLETE: 0, IN_PROGRESS: 0, NEEDS_REVIEW: 0, ABSENT: 0, DAY_OFF: 0, FUTURE: 0 };
+  for (const date of days) totals[date.status]++;
+  const workdays = days.length - totals.DAY_OFF - totals.FUTURE;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <StatCard label="Workdays this month" value={kpis.workdays} />
-        <StatCard label="Complete" value={kpis.complete} tone="emerald" />
-        <StatCard label="Needs review" value={kpis.review} tone="amber" />
-        <StatCard label="No data / Absent" value={kpis.absent} tone="red" />
-        <StatCard label="Day off" value={kpis.off} />
-      </div>
+    <div className="min-w-0 space-y-3 sm:space-y-4">
+      <section aria-labelledby="month-summary" className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 pt-2.5 sm:px-4">
+          <h2 id="month-summary" className="text-sm font-semibold text-gray-900">Month summary</h2>
+          <p className="text-xs text-gray-600 tabular-nums">
+            {workdays} {workdays === 1 ? "workday" : "workdays"} · {totals.DAY_OFF} {totals.DAY_OFF === 1 ? "day off" : "days off"}
+            {totals.IN_PROGRESS > 0 && ` · ${totals.IN_PROGRESS} on shift`}
+          </p>
+        </div>
+        <dl className="grid grid-cols-3 gap-2 px-3 pt-2 pb-2.5 sm:px-4">
+          <SummaryStat status="COMPLETE" count={totals.COMPLETE} />
+          <SummaryStat status="NEEDS_REVIEW" count={totals.NEEDS_REVIEW} />
+          <SummaryStat status="ABSENT" count={totals.ABSENT} />
+        </dl>
+      </section>
 
-      <div className="flex flex-wrap items-center gap-3.5 text-xs text-gray-600">
-        <Legend mark="✓" bg="bg-emerald-100" fg="text-emerald-700" label="Complete" />
-        <Legend mark="●" bg="bg-blue-100" fg="text-blue-700" label="On shift" />
-        <Legend mark="!" bg="bg-amber-100" fg="text-amber-800" label="Needs review" />
-        <Legend mark="✕" bg="bg-red-100" fg="text-red-800" label="No data / Absent" />
-        <Legend mark="-" bg="bg-gray-200" fg="text-gray-400" label="Day off" />
-      </div>
-
-      <div className="flex flex-wrap items-start gap-5">
-        {/* Calendar */}
-        <div className="min-w-0 flex-[999_1_640px] rounded-2xl border border-gray-200 bg-white p-4">
-          <div className="mb-2 grid grid-cols-7 gap-1.5">
-            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w) => (
-              <div key={w} className="py-1 text-center text-xs font-semibold text-gray-400">
-                {w}
-              </div>
+      <div className="grid min-w-0 gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(17rem,1fr)] lg:items-start">
+        <section aria-labelledby="calendar-title" className="min-w-0 rounded-xl border border-gray-200 bg-white p-2.5 sm:p-4">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 sm:mb-3">
+            <h2 id="calendar-title" className="text-base font-semibold text-gray-900 sm:text-lg">{monthLabel}</h2>
+            <a href="#driver-timeline" className="rounded-md px-1 py-1.5 text-xs font-semibold text-gray-700 underline underline-offset-2 hover:text-gray-950 lg:hidden">
+              View timeline ↓
+            </a>
+          </div>
+          <div aria-hidden="true" className="mb-1.5 grid grid-cols-7 gap-1 sm:gap-1.5">
+            {weekdays.map((weekday) => (
+              <span key={weekday} className="text-center text-[11px] font-medium text-gray-600">{weekday}</span>
             ))}
           </div>
-          <div className="grid grid-cols-7 gap-1.5">
-            {Array.from({ length: leadingBlanks }).map((_, i) => (
-              <div key={`b${i}`} />
-            ))}
-            {days.map((day) => {
-              const p = dayPalette[day.status];
-              const isSelected = day.date === selectedDate;
+          <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+            {Array.from({ length: leadingBlanks }, (_, i) => <div key={i} aria-hidden="true" />)}
+            {days.map((date) => {
+              const style = dayStyles[date.status];
+              const selected = date.date === selectedDate;
+              const current = date.date === todayDate;
+              const title = detailsByDate[date.date].title;
+              const checkIn = date.checkIn ? toTimeStr(date.checkIn) : null;
+              const checkOut = date.checkOut ? toTimeStr(date.checkOut) : null;
+              const description = [
+                title,
+                style.label,
+                checkIn && `Check-in ${checkIn}`,
+                checkOut && `Check-out ${checkOut}`,
+              ].filter(Boolean).join(", ");
               return (
                 <button
-                  key={day.date}
-                  onClick={() => setSelectedDate(day.date)}
-                  className={`flex min-h-[86px] flex-col gap-1 rounded-xl p-2 text-left ${p.bg} ${p.border} ${
-                    isSelected ? "ring-2 ring-offset-1 ring-gray-900" : ""
-                  }`}
+                  key={date.date}
+                  type="button"
+                  aria-label={description}
+                  aria-pressed={selected}
+                  aria-current={current ? "date" : undefined}
+                  aria-controls="driver-timeline"
+                  onClick={() => setSelectedDate(date.date)}
+                  className={`flex min-h-11 min-w-0 flex-col rounded-md border p-0.5 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-gray-900 sm:min-h-[4.5rem] sm:p-1.5 ${selected ? "border-gray-800 bg-gray-100 ring-1 ring-inset ring-gray-800" : date.status === "FUTURE" ? "border-dashed border-gray-200 text-gray-500 hover:bg-gray-50" : "border-gray-200 text-gray-900 hover:bg-gray-50"}`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className={`text-sm font-bold ${p.dateColor}`}>{day.date}</span>
-                    <span className={`flex h-4 w-4 items-center justify-center rounded text-[10px] font-bold ${p.markBg} ${p.markFg}`}>
-                      {p.mark}
+                  <span className="flex w-full flex-col items-center justify-between gap-0.5 sm:flex-row">
+                    <span className={`text-xs leading-4 font-semibold tabular-nums ${current ? "underline underline-offset-2" : ""}`}>{date.date}</span>
+                    <span aria-hidden="true" className={`flex size-3.5 shrink-0 items-center justify-center rounded text-[10px] leading-none font-bold sm:size-4 ${style.mark ? style.tone : "invisible"}`}>
+                      {style.mark}
                     </span>
-                  </div>
-                  <div className={`text-[10.5px] leading-snug ${p.fg}`}>{day.checkInLabel}</div>
-                  <div className={`text-[10.5px] leading-snug ${p.fg}`}>{day.checkOutLabel}</div>
+                  </span>
+                  <span aria-hidden="true" className="mt-1 hidden space-y-0.5 text-[11px] leading-tight whitespace-nowrap text-gray-600 tabular-nums sm:block">
+                    {checkIn && <span className="block">In {checkIn}</span>}
+                    {checkOut && <span className="block">Out {checkOut}</span>}
+                  </span>
                 </button>
               );
             })}
           </div>
-        </div>
-
-        {/* Detail panel */}
-        <div className="w-full min-w-[300px] flex-[1_1_320px] rounded-2xl border border-gray-200 bg-white p-5">
-          <div className="text-xs text-gray-500">Details for</div>
-          <div className="mb-3 text-lg font-bold text-gray-900">{detail?.title}</div>
-
-          <div className="mb-3 flex flex-wrap items-center gap-2 text-[10.5px] text-gray-500">
-            <span className="rounded bg-teal-100 px-1.5 py-0.5 font-bold text-teal-800">TENKO</span>
-            <span>alcohol check-in/out</span>
-            <span>&middot;</span>
-            <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-bold text-indigo-700">DTC GPS</span>
-            <span>vehicle driving session</span>
+          <div aria-label="Calendar legend" className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px] text-gray-600 sm:mt-3 sm:gap-x-3">
+            {calendarLegend.map((status) => {
+              const { label, mark, tone } = dayStyles[status];
+              return (
+                <span key={status} className="inline-flex items-center gap-1">
+                  <span aria-hidden="true" className={`inline-flex size-3.5 items-center justify-center rounded leading-none font-bold ${tone}`}>{mark}</span>
+                  {label}
+                </span>
+              );
+            })}
           </div>
+        </section>
 
-          {detail?.flag && (
-            <div className={`mb-3 rounded-lg border px-3 py-2.5 text-[12.5px] leading-relaxed ${flagTone[detail.flag.tone]}`}>
-              {detail.flag.text}
+        <section id="driver-timeline" aria-labelledby="timeline-title" className="min-w-0 scroll-mt-3 overflow-hidden rounded-xl border border-gray-200 bg-white lg:sticky lg:top-4">
+          <div className="border-b border-gray-100 px-3 py-3 sm:px-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 id="timeline-title" className="text-sm font-semibold text-gray-900">Timeline</h2>
+              <span className="text-[11px] text-gray-600">Bangkok time</span>
             </div>
-          )}
-
-          <div className="flex flex-col gap-2.5">
-            {detail?.timeline.map((ev, i) => (
-              <div key={i} className="flex gap-2.5">
-                <div className="relative ml-[5px] w-0.5 flex-none self-stretch rounded bg-gray-200">
-                  <span className={`absolute -left-1 top-0.5 h-2.5 w-2.5 rounded-full ${sourceDot[ev.source]}`} />
-                </div>
-                <div className="flex-1 pb-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-gray-900">{ev.time}</span>
-                    <span className={`rounded px-1.5 py-0.5 text-[9.5px] font-bold ${sourceStyle[ev.source]}`}>
-                      {ev.source === "TENKO" ? "TENKO" : "DTC GPS"}
-                    </span>
-                  </div>
-                  <div className="text-[12.5px] leading-snug text-gray-700">{ev.label}</div>
-                </div>
-              </div>
-            ))}
+            <div aria-live="polite" className="mt-0.5 flex flex-wrap items-center justify-between gap-1.5">
+              <p className="text-base leading-tight font-semibold text-gray-900 sm:text-lg">{detail.title}</p>
+              <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${dayStyles[day.status].tone}`}>{dayStyles[day.status].label}</span>
+            </div>
+            <dl className="mt-2.5 grid grid-cols-2 divide-x divide-gray-200 rounded-md bg-gray-50 py-2">
+              <TimelineTime label="Check-in" value={day.checkIn} />
+              <TimelineTime label="Check-out" value={day.checkOut} fallback={day.status === "IN_PROGRESS" ? "Pending" : undefined} />
+            </dl>
           </div>
-
-          {detail?.timeline.length === 0 && (
-            <div className="py-5 text-center text-[12.5px] text-gray-400">No activity recorded on this day</div>
-          )}
-        </div>
+          <div key={selectedDate} className="p-3 sm:p-4 lg:max-h-[min(27rem,55dvh)] lg:overflow-y-auto">
+            {detail.flag && (
+              <p className={`mb-3 rounded-md border px-2.5 py-2 text-xs leading-relaxed ${flagTone[detail.flag.tone]}`}>
+                {detail.flag.text}
+              </p>
+            )}
+            {detail.timeline.length > 0 ? (
+              <ol aria-label="Daily events" className="ml-1.5 space-y-3.5 border-l border-gray-200">
+                {detail.timeline.map((event, i) => (
+                  <li key={i} className="relative min-w-0 pl-3.5">
+                    <span aria-hidden="true" className="absolute top-1.5 -left-[4.5px] size-2 rounded-full bg-gray-400 ring-2 ring-white" />
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <EventTime start={event.start} end={event.end} />
+                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${sourceStyle[event.source]}`}>
+                        {event.source === "TENKO" ? "TENKO" : "DTC GPS"}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs leading-relaxed wrap-anywhere text-gray-700">{event.label}</p>
+                  </li>
+                ))}
+              </ol>
+            ) : !detail.flag && (
+              <p className="py-2 text-sm text-gray-600">No activity recorded on this day.</p>
+            )}
+          </div>
+        </section>
       </div>
     </div>
   );
 }
 
-const statTones = {
-  default: "border-gray-200 bg-white text-gray-900 [&_.s-label]:text-gray-500",
-  emerald: "border-emerald-200 bg-emerald-50 text-emerald-700 [&_.s-label]:text-emerald-700",
-  amber: "border-amber-200 bg-amber-50 text-amber-800 [&_.s-label]:text-amber-700",
-  red: "border-red-200 bg-red-50 text-red-800 [&_.s-label]:text-red-700",
-} as const;
-
-function StatCard({ label, value, tone = "default" }: { label: string; value: number; tone?: keyof typeof statTones }) {
+function SummaryStat({ status, count }: { status: "COMPLETE" | "NEEDS_REVIEW" | "ABSENT"; count: number }) {
+  const { label, tone } = dayStyles[status];
   return (
-    <div className={`rounded-2xl border px-4 py-4 ${statTones[tone]}`}>
-      <div className="s-label text-xs">{label}</div>
-      <div className="text-2xl font-bold">{value}</div>
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+      <dt className="order-2 text-xs text-gray-700">{label}</dt>
+      <dd className={`min-w-6 rounded px-1.5 py-0.5 text-center text-sm leading-5 font-semibold tabular-nums ${tone}`}>{count}</dd>
     </div>
   );
 }
 
-function Legend({ mark, bg, fg, label }: { mark: string; bg: string; fg: string; label: string }) {
+function EventTime({ start, end }: { start: Date; end?: Date }) {
+  const spansMidnight = end && toDateStr(start) !== toDateStr(end);
   return (
-    <div className="flex items-center gap-1.5">
-      <span className={`flex h-3 w-3 items-center justify-center rounded text-[9px] font-bold ${bg} ${fg}`}>{mark}</span>
-      <span>{label}</span>
+    <span className="inline-flex flex-wrap items-baseline gap-x-1 gap-y-0.5 text-xs font-semibold text-gray-900 tabular-nums">
+      <time dateTime={start.toISOString()} className="whitespace-nowrap">
+        <span className="font-normal text-gray-600">{timelineDate.format(start)}</span> {toTimeStr(start)}
+      </time>
+      {end && (
+        <>
+          <span>–</span>
+          <time dateTime={end.toISOString()} className="whitespace-nowrap">
+            {spansMidnight && <><span className="font-normal text-gray-600">{timelineDate.format(end)}</span>{" "}</>}
+            {toTimeStr(end)}
+          </time>
+        </>
+      )}
+    </span>
+  );
+}
+
+function TimelineTime({ label, value, fallback = "—" }: { label: string; value: Date | null; fallback?: string }) {
+  return (
+    <div className="px-2.5">
+      <dt className="text-[11px] text-gray-600">{label}</dt>
+      <dd className="mt-0.5 text-sm leading-tight font-semibold text-gray-900 tabular-nums">
+        {value ? (
+          <time dateTime={value.toISOString()} className="flex flex-col gap-0.5">
+            <span>{toTimeStr(value)}</span>
+            <span className="text-[11px] font-normal text-gray-600">{timelineDate.format(value)}</span>
+          </time>
+        ) : fallback}
+      </dd>
     </div>
   );
 }

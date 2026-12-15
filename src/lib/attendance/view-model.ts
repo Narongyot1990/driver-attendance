@@ -1,10 +1,11 @@
-import type { AlcoholTest, AttendanceDay, GpsDriverSession } from "@prisma/client";
-import { toTimeStr, bangkokDayOfMonth, todayBangkok } from "@/lib/date";
+import type { AlcoholScan, DrivingSession } from "./compute";
+import type { LiveAttendanceDay } from "./queries";
+import { bangkokDayOfMonth } from "@/lib/date";
 
 export type EventSource = "TENKO" | "DTC_GPS";
-export type TimelineEvent = { time: string; source: EventSource; label: string };
+export type TimelineEvent = { start: Date; end?: Date; source: EventSource; label: string };
 export type DayStatus = "COMPLETE" | "IN_PROGRESS" | "NEEDS_REVIEW" | "ABSENT" | "DAY_OFF" | "FUTURE";
-export type CalendarDay = { date: number; status: DayStatus; checkInLabel: string; checkOutLabel: string };
+export type CalendarDay = { date: number; status: DayStatus; checkIn: Date | null; checkOut: Date | null };
 export type DayDetail = {
   title: string;
   flag: { tone: "info" | "warn" | "error" | "neutral"; text: string } | null;
@@ -33,12 +34,13 @@ export function leadingBlankCount(year: number, month: number): number {
 export function buildMonthCalendar(
   year: number,
   month: number,
-  attendanceDays: AttendanceDay[],
+  attendanceDays: LiveAttendanceDay[],
+  today: string,
 ): CalendarDay[] {
   const total = daysInMonth(year, month);
-  const [todayYear, todayMonth, todayDate] = todayBangkok().split("-").map(Number);
+  const [todayYear, todayMonth, todayDate] = today.split("-").map(Number);
   const isCurrentMonth = todayYear === year && todayMonth === month;
-  const byDate = new Map(attendanceDays.map((d) => [bangkokDayOfMonth(d.date), d]));
+  const byDate = new Map(attendanceDays.map((d) => [Number(d.date.slice(-2)), d]));
 
   const days: CalendarDay[] = [];
   for (let d = 1; d <= total; d++) {
@@ -47,31 +49,12 @@ export function buildMonthCalendar(
     const isFuture = isCurrentMonth ? d > todayDate : year > todayYear || (year === todayYear && month > todayMonth);
     const row = byDate.get(d);
 
-    let status: DayStatus;
-    let checkInLabel = "";
-    let checkOutLabel = "";
-
-    if (row) {
-      status = row.status;
-      checkInLabel = row.checkInAt ? `In ${toTimeStr(row.checkInAt)}` : status === "ABSENT" ? "No data" : "";
-      checkOutLabel = row.checkOutAt
-        ? `Out ${toTimeStr(row.checkOutAt)}`
-        : status === "IN_PROGRESS"
-          ? "On shift"
-          : status === "NEEDS_REVIEW"
-            ? "Needs review"
-            : "";
-    } else if (isOff) {
-      status = "DAY_OFF";
-      checkInLabel = "Day off";
-    } else if (isFuture) {
-      status = "FUTURE";
-    } else {
-      status = "ABSENT";
-      checkInLabel = "No data";
-    }
-
-    days.push({ date: d, status, checkInLabel, checkOutLabel });
+    days.push({
+      date: d,
+      status: row?.status ?? (isFuture ? "FUTURE" : isOff ? "DAY_OFF" : "ABSENT"),
+      checkIn: row?.checkInAt ?? null,
+      checkOut: row?.checkOutAt ?? null,
+    });
   }
   return days;
 }
@@ -80,40 +63,42 @@ export function buildDayDetail(
   year: number,
   month: number,
   date: number,
-  attendanceDays: AttendanceDay[],
-  alcoholTests: AlcoholTest[],
-  gpsSessions: GpsDriverSession[],
+  attendanceDays: LiveAttendanceDay[],
+  alcoholTests: AlcoholScan[],
+  gpsSessions: DrivingSession[],
+  today: string,
 ): DayDetail {
   const title = `${MONTH_NAMES[month - 1]} ${date}, ${year}`;
-  const row = attendanceDays.find((d) => bangkokDayOfMonth(d.date) === date);
+  const row = attendanceDays.find((d) => Number(d.date.slice(-2)) === date);
 
   const dayTests = alcoholTests.filter((t) => bangkokDayOfMonth(t.checkinAt) === date);
   const daySessions = gpsSessions.filter((s) => bangkokDayOfMonth(s.startTime) === date);
 
   const timeline: TimelineEvent[] = [
     ...dayTests.map((t) => ({
-      time: toTimeStr(t.checkinAt),
+      start: t.checkinAt,
       source: "TENKO" as const,
       label: `Alcohol test - ${t.alcState === 0 ? "pass" : "flagged"}, ${t.alcoholValue.toFixed(3)} mg%`,
     })),
     ...daySessions.map((s) => ({
-      time: `${toTimeStr(s.startTime)}-${toTimeStr(s.endTime)}`,
+      start: s.startTime,
+      end: s.endTime,
       source: "DTC_GPS" as const,
       label: `Vehicle ${s.truckLicense ?? s.truckName} driven`,
     })),
-  ].sort((a, b) => a.time.localeCompare(b.time));
+  ].sort((a, b) => +a.start - +b.start);
 
   const dow = weekdayMon0(year, month, date);
   if (!row) {
-    if (dow === 5 || dow === 6) {
-      return { title, flag: { tone: "neutral", text: "Weekly day off - no shift scheduled." }, timeline: [] };
-    }
-    const [todayYear, todayMonth, todayDate] = todayBangkok().split("-").map(Number);
+    const [todayYear, todayMonth, todayDate] = today.split("-").map(Number);
     const isFuture = year > todayYear || (year === todayYear && month > todayMonth) || (year === todayYear && month === todayMonth && date > todayDate);
     if (isFuture) {
       return { title, flag: { tone: "neutral", text: "This day has not happened yet." }, timeline: [] };
     }
-    return { title, flag: { tone: "error", text: "No alcohol test and no GPS activity all day. May be a leave day - confirm with HR." }, timeline: [] };
+    if (dow === 5 || dow === 6) {
+      return { title, flag: { tone: "neutral", text: "Weekly day off - no shift scheduled." }, timeline: [] };
+    }
+    return { title, flag: null, timeline: [] };
   }
 
   const toneByStatus = { NEEDS_REVIEW: "warn", ABSENT: "error", IN_PROGRESS: "info" } as const;

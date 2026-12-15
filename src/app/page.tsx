@@ -1,16 +1,42 @@
-import DriverOverviewTable from "@/components/DriverOverviewTable";
+import { Suspense } from "react";
+import AttendanceMonthPicker, { AttendanceMonthLoading, AttendanceMonthUnavailable } from "@/components/AttendanceMonthPicker";
+import DriverOverviewTable, { DriverOverviewWorkspace } from "@/components/DriverOverviewTable";
 import { getOverviewDrivers } from "@/lib/attendance/queries";
+import { resolveAttendanceMonth, type AttendanceMonth } from "@/lib/attendance/month";
 import { listSites } from "@/app/sites/actions";
 
-// Live DB-backed data — never statically prerender this at build time.
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-export default async function OverviewPage() {
-  const [drivers, sites] = await Promise.all([getOverviewDrivers(), listSites()]);
+export default async function OverviewPage({ searchParams }: PageProps<"/">) {
+  const month = resolveAttendanceMonth((await searchParams).month);
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5 px-6 py-8">
-      <DriverOverviewTable drivers={drivers} sites={sites} />
-    </div>
+    <DriverOverviewWorkspace
+      monthPicker={<AttendanceMonthPicker path="/" month={month.key} currentMonth={month.currentMonth} compact />}
+    >
+      <Suspense
+        key={month.key}
+        fallback={<DriverOverviewTable drivers={[]} sites={[]} month={month.key} isCurrentMonth={month.isCurrent} notice={<AttendanceMonthLoading />} />}
+      >
+        <OverviewResults month={month} />
+      </Suspense>
+    </DriverOverviewWorkspace>
   );
+}
+
+async function OverviewResults({ month }: { month: AttendanceMonth }) {
+  const [drivers, sites] = await Promise.all([getOverviewDrivers(month), listSites()]);
+  if (!drivers) {
+    return (
+      <DriverOverviewTable
+        drivers={[]}
+        sites={sites}
+        month={month.key}
+        isCurrentMonth={month.isCurrent}
+        notice={<AttendanceMonthUnavailable path="/" month={month.key} />}
+      />
+    );
+  }
+  return <DriverOverviewTable drivers={drivers} sites={sites} month={month.key} isCurrentMonth={month.isCurrent} />;
 }

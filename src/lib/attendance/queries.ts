@@ -1,99 +1,118 @@
 import { prisma } from "@/lib/prisma";
-import type { AttendanceDay } from "@prisma/client";
-import { toDateStr, toTimeStr, bangkokMidnight, todayBangkok } from "@/lib/date";
+import { parseBangkok, toDateStr, toTimeStr } from "@/lib/date";
+import { fetchAlcoholReport } from "@/lib/tenko/reports";
+import { computeAttendanceDay, type AlcoholScan, type ComputedDay, type DrivingSession } from "./compute";
+import type { AttendanceMonth } from "./month";
 
-// [start, end) UTC instants covering one Bangkok calendar month.
-function monthRange(year: number, month: number) {
-  const start = bangkokMidnight(`${year}-${String(month).padStart(2, "0")}-01`);
-  const nextMonth = month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 };
-  const end = bangkokMidnight(`${nextMonth.year}-${String(nextMonth.month).padStart(2, "0")}-01`);
-  return { start, end };
-}
+export type LiveAttendanceDay = ComputedDay & { date: string };
+type EmployeeScan = AlcoholScan & { employeeCode: string };
 
 export type OverviewDriver = {
   id: string;
   name: string;
   site: string | null;
   status: "OK" | "ON_SHIFT" | "NEEDS_REVIEW" | "NO_DATA";
+  activityDate: string | null;
   lastCheckIn: string | null;
   lastCheckOut: string | null;
   monthComplete: number;
   monthReview: number;
-  monthAbsent: number;
 };
 
-function fmtTime(d: Date | null) {
-  if (!d) return null;
-  return toTimeStr(d);
-}
-
-function isSameDate(a: Date, b: Date) {
-  return toDateStr(a) === toDateStr(b);
-}
-
-// One row per active employee: today's status plus this-month counts.
-// Deliberately 2 queries total, not 2-per-employee — this page is read by
-// everyone every time it loads, so it has to stay flat as headcount grows.
-export async function getOverviewDrivers(): Promise<OverviewDriver[]> {
-  const todayStr = todayBangkok();
-  const today = bangkokMidnight(todayStr);
-  const [year, month] = todayStr.split("-").map(Number);
-  const { start: monthStart, end: monthEnd } = monthRange(year, month);
-
-  const [employees, monthRows] = await Promise.all([
-    prisma.employee.findMany({ where: { active: true }, orderBy: { id: "asc" } }),
-    prisma.attendanceDay.findMany({ where: { date: { gte: monthStart, lt: monthEnd } } }),
-  ]);
-
-  const byEmployee = new Map<string, AttendanceDay[]>();
-  for (const row of monthRows) {
-    const list = byEmployee.get(row.employeeId);
-    if (list) list.push(row);
-    else byEmployee.set(row.employeeId, [row]);
+function groupBy<T>(items: T[], key: (item: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const id = key(item);
+    const group = groups.get(id);
+    if (group) group.push(item);
+    else groups.set(id, [item]);
   }
+  return groups;
+}
 
-  return employees.map((e) => {
-    const rows = byEmployee.get(e.id) ?? [];
-    const todayRow = rows.find((r) => isSameDate(r.date, today));
+async function getLiveScans(month: AttendanceMonth): Promise<EmployeeScan[] | null> {
+  try {
+    const report = await fetchAlcoholReport(month.startDate, month.endDate);
+    const unique = new Map(report.map((record) => [record.id, record]));
+    return Array.from(unique.values(), (record) => {
+      const checkinAt = parseBangkok(record.checkin_at);
+      const alcoholValue = Number(record.alcohol);
+      if (typeof record.employee_code !== "string" || !Number.isFinite(+checkinAt) || !Number.isFinite(alcoholValue)) {
+        throw new Error("TENKO report contains an invalid scan");
+      }
+      return { employeeCode: record.employee_code, checkinAt, alcState: record.alc_state, alcoholValue };
+    }).filter(({ checkinAt }) => checkinAt >= month.start && checkinAt < month.end);
+  } catch (error) {
+    console.warn("Could not load TENKO report", month.key, error instanceof Error ? error.name : "Unknown error");
+    return null;
+  }
+}
 
-    const status: OverviewDriver["status"] =
-      todayRow?.status === "COMPLETE"
-        ? "OK"
-        : todayRow?.status === "IN_PROGRESS"
-          ? "ON_SHIFT"
-          : todayRow?.status === "NEEDS_REVIEW"
-            ? "NEEDS_REVIEW"
-            : "NO_DATA";
+const gpsFields = { driverPersonalCard: true, startTime: true, endTime: true, truckLicense: true, truckName: true } as const;
 
+function buildAttendanceDays(scans: AlcoholScan[], sessions: DrivingSession[], today: string): LiveAttendanceDay[] {
+  const scansByDay = groupBy(scans, (scan) => toDateStr(scan.checkinAt));
+  const sessionsByDay = groupBy(sessions, (session) => toDateStr(session.startTime));
+  const days = [...new Set([...scansByDay.keys(), ...sessionsByDay.keys()])].sort();
+  return days.map((date) => ({
+    date,
+    ...computeAttendanceDay(scansByDay.get(date) ?? [], sessionsByDay.get(date) ?? [], date === today),
+  }));
+}
+
+export async function getOverviewDrivers(month: AttendanceMonth): Promise<OverviewDriver[] | null> {
+  const [employees, scans, sessions] = await Promise.all([
+    prisma.employee.findMany({
+      where: { active: true },
+      orderBy: { id: "asc" },
+      select: { id: true, firstName: true, lastName: true, siteCode: true, nationalId: true },
+    }),
+    getLiveScans(month),
+    prisma.gpsDriverSession.findMany({
+      where: { startTime: { gte: month.start, lt: month.end } },
+      select: gpsFields,
+    }),
+  ]);
+  if (!scans) return null;
+
+  const scansByEmployee = groupBy(scans, (scan) => scan.employeeCode);
+  const sessionsByPerson = groupBy(sessions, (session) => session.driverPersonalCard);
+
+  return employees.map((employee) => {
+    const days = buildAttendanceDays(
+      scansByEmployee.get(employee.id) ?? [],
+      sessionsByPerson.get(employee.nationalId ?? "") ?? [],
+      month.today,
+    );
+    const row = month.isCurrent ? days.find(({ date }) => date === month.today) : days.at(-1);
+    const status = row?.status === "COMPLETE" ? "OK"
+      : row?.status === "IN_PROGRESS" ? "ON_SHIFT"
+      : row?.status === "NEEDS_REVIEW" ? "NEEDS_REVIEW"
+      : "NO_DATA";
     return {
-      id: e.id,
-      name: `${e.firstName} ${e.lastName}`.trim(),
-      site: e.siteCode,
+      id: employee.id,
+      name: `${employee.firstName} ${employee.lastName}`.trim(),
+      site: employee.siteCode,
       status,
-      lastCheckIn: fmtTime(todayRow?.checkInAt ?? null),
-      lastCheckOut: fmtTime(todayRow?.checkOutAt ?? null),
-      monthComplete: rows.filter((r) => r.status === "COMPLETE" || r.status === "IN_PROGRESS").length,
-      monthReview: rows.filter((r) => r.status === "NEEDS_REVIEW").length,
-      monthAbsent: rows.filter((r) => r.status === "ABSENT").length,
+      activityDate: row?.date ?? null,
+      lastCheckIn: row?.checkInAt ? toTimeStr(row.checkInAt) : null,
+      lastCheckOut: row?.checkOutAt ? toTimeStr(row.checkOutAt) : null,
+      monthComplete: days.filter((day) => day.status === "COMPLETE").length,
+      monthReview: days.filter((day) => day.status === "NEEDS_REVIEW").length,
     };
   });
 }
 
-// One driver's month: still just 3 queries (parallel), which is fine here
-// since this page only ever loads one employee's data, not the whole roster.
-export async function getDriverMonthData(employeeId: string, year: number, month: number) {
-  const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
-  if (!employee) return null;
-
-  const { start, end } = monthRange(year, month);
-
-  const [attendanceDays, alcoholTests, gpsSessions] = await Promise.all([
-    prisma.attendanceDay.findMany({ where: { employeeId, date: { gte: start, lt: end } } }),
-    prisma.alcoholTest.findMany({ where: { employeeCode: employeeId, checkinAt: { gte: start, lt: end } } }),
-    employee.nationalId
-      ? prisma.gpsDriverSession.findMany({ where: { driverPersonalCard: employee.nationalId, startTime: { gte: start, lt: end } } })
-      : Promise.resolve([]),
+export async function getDriverMonthAttendance(employeeId: string, nationalId: string | null, month: AttendanceMonth) {
+  const [scans, gpsSessions] = await Promise.all([
+    getLiveScans(month),
+    nationalId ? prisma.gpsDriverSession.findMany({
+      where: { driverPersonalCard: nationalId, startTime: { gte: month.start, lt: month.end } },
+      select: gpsFields,
+    }) : [],
   ]);
-
-  return { employee, attendanceDays, alcoholTests, gpsSessions };
+  if (!scans) return null;
+  const alcoholTests = scans.filter((scan) => scan.employeeCode === employeeId);
+  const attendanceDays = buildAttendanceDays(alcoholTests, gpsSessions, month.today);
+  return { attendanceDays, alcoholTests, gpsSessions };
 }

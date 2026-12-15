@@ -1,96 +1,54 @@
-import { prisma } from "@/lib/prisma";
-
-const TENKO_BASE_URL = process.env.TENKO_BASE_URL ?? "https://tod-smart.com";
-const LOGIN_PATH = "/alf/api/users/login";
-const PROVIDER = "TENKO";
-
-// Refresh this long before the real expiry so a slow request never lands
-// on a token that expires mid-flight. TENKO tokens last ~30 days
-// (expires_in is in seconds), so a few minutes of buffer costs nothing.
+const TENKO_BASE_URL = (process.env.TENKO_BASE_URL ?? "https://tod-smart.com").replace(/\/+$/, "");
 const REFRESH_BUFFER_MS = 5 * 60 * 1000;
 
-type TenkoLoginResponse = {
-  access_token: string;
-  token_type: string;
-  expires_in: number; // seconds
-};
+type TenkoToken = { accessToken: string; expiresAt: number };
 
-// In-memory cache so a warm serverless instance doesn't hit the DB on
-// every single call — the DB row is still the source of truth across
-// cold starts / other instances.
-let cached: { accessToken: string; expiresAt: number } | null = null;
+let cached: TenkoToken | undefined;
+let pendingLogin: Promise<TenkoToken> | undefined;
 
-async function login(): Promise<{ accessToken: string; tokenType: string; expiresAt: Date }> {
+async function login(): Promise<TenkoToken> {
   const username = process.env.TENKO_USERNAME;
   const password = process.env.TENKO_PASSWORD;
-  if (!username || !password) {
-    throw new Error("TENKO_USERNAME / TENKO_PASSWORD are not set");
-  }
+  if (!username || !password) throw new Error("TENKO login credentials are missing");
 
-  const res = await fetch(`${TENKO_BASE_URL}${LOGIN_PATH}`, {
+  const response = await fetch(`${TENKO_BASE_URL}/alf/api/users/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ username, password }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
   });
+  if (!response.ok) throw new Error(`TENKO login failed: HTTP ${response.status}`);
 
-  if (!res.ok) {
-    throw new Error(`TENKO login failed: HTTP ${res.status} ${await res.text().catch(() => "")}`);
+  const { access_token, expires_in } = await response.json();
+  const seconds = Number(expires_in);
+  if (typeof access_token !== "string" || !access_token || !Number.isFinite(seconds) || seconds <= 0) {
+    throw new Error("TENKO login returned an invalid token");
   }
-
-  const data = (await res.json()) as TenkoLoginResponse;
-  const expiresAt = new Date(Date.now() + data.expires_in * 1000);
-
-  await prisma.apiToken.upsert({
-    where: { provider: PROVIDER },
-    update: { accessToken: data.access_token, tokenType: data.token_type, expiresAt },
-    create: { provider: PROVIDER, accessToken: data.access_token, tokenType: data.token_type, expiresAt },
-  });
-
-  cached = { accessToken: data.access_token, expiresAt: expiresAt.getTime() };
-  return { accessToken: data.access_token, tokenType: data.token_type, expiresAt };
+  return { accessToken: access_token, expiresAt: Date.now() + seconds * 1000 };
 }
 
-function isExpiringSoon(expiresAtMs: number) {
-  return Date.now() + REFRESH_BUFFER_MS >= expiresAtMs;
+async function getToken(): Promise<TenkoToken> {
+  if (cached && cached.expiresAt > Date.now() + REFRESH_BUFFER_MS) return cached;
+
+  pendingLogin ??= login()
+    .then((token) => { cached = token; return token; })
+    .finally(() => { pendingLogin = undefined; });
+  return pendingLogin;
 }
 
-// Returns a valid TENKO bearer token, logging in again only when the
-// cached one is missing or about to expire.
-export async function getTenkoAccessToken(forceRefresh = false): Promise<string> {
-  if (!forceRefresh && cached && !isExpiringSoon(cached.expiresAt)) {
-    return cached.accessToken;
-  }
-
-  if (!forceRefresh) {
-    const stored = await prisma.apiToken.findUnique({ where: { provider: PROVIDER } });
-    if (stored && !isExpiringSoon(stored.expiresAt.getTime())) {
-      cached = { accessToken: stored.accessToken, expiresAt: stored.expiresAt.getTime() };
-      return stored.accessToken;
-    }
-  }
-
-  const fresh = await login();
-  return fresh.accessToken;
-}
-
-// Calls the TENKO API with a valid bearer token, and transparently
-// retries once with a forced token refresh if the token turns out to
-// already be dead server-side (revoked, clock drift, etc.) even though
-// our own expiry check said it should still be good.
-export async function tenkoFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const token = await getTenkoAccessToken();
-  const res = await fetch(`${TENKO_BASE_URL}${path}`, {
-    ...init,
-    headers: { ...init.headers, Accept: "application/json", Authorization: `Bearer ${token}` },
+export async function tenkoFetch(path: string, signal: AbortSignal): Promise<Response> {
+  const request = (token: TenkoToken) => fetch(`${TENKO_BASE_URL}${path}`, {
+    headers: { Accept: "application/json", Authorization: `Bearer ${token.accessToken}` },
+    cache: "no-store",
+    signal,
   });
 
-  if (res.status !== 401) return res;
+  const token = await getToken();
+  const response = await request(token);
+  if (response.status !== 401) return response;
 
-  // Token looked valid on our side but TENKO rejected it — force a real
-  // login and retry exactly once. If this also 401s, surface it as-is.
-  const refreshed = await getTenkoAccessToken(true);
-  return fetch(`${TENKO_BASE_URL}${path}`, {
-    ...init,
-    headers: { ...init.headers, Accept: "application/json", Authorization: `Bearer ${refreshed}` },
-  });
+  await response.body?.cancel();
+  if (cached === token) cached = undefined;
+  return request(await getToken());
 }

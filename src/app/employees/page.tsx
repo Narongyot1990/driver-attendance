@@ -1,4 +1,4 @@
-import Link from "next/link";
+import NavigationLink from "@/components/NavigationLink";
 import AddEmployeesModal from "@/components/AddEmployeesModal";
 import EmployeesTable from "@/components/EmployeesTable";
 import { listEmployees } from "./actions";
@@ -11,9 +11,9 @@ export default async function EmployeesPage() {
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-5 px-6 py-8">
-      <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-700">
+      <NavigationLink href="/" className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-700">
         &larr; Back to all drivers
-      </Link>
+      </NavigationLink>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>

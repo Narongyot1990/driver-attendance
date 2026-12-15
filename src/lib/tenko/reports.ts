@@ -1,60 +1,78 @@
+import { bangkokMidnight, toDateStr } from "@/lib/date";
 import { tenkoFetch } from "./auth";
 
-// Raw shape of one row from GET /alf/api/report/fls — kept loose on purpose
-// (see AlcoholTest.raw in prisma/schema.prisma); only fields we actually
-// use downstream are typed below.
-export type TenkoAlcoholRecord = {
+// Fields used by the attendance views from GET /alf/api/report/fls.
+type TenkoAlcoholRecord = {
   id: number;
   employee_code: string;
   checkin_at: string;
   alcohol: number;
   alc_state: number;
-  note_pass: number | null;
-  compare_status: string | null;
-  compare_score: string | number | null; // TENKO sends this as a numeric string, e.g. "94.6000"
-  device_id: string | null;
-  branch_id: number | null;
-  [key: string]: unknown;
 };
 
-type TenkoReportResponse = {
-  data: {
-    current_page: number;
-    last_page: number;
-    data: TenkoAlcoholRecord[];
-  };
+type TenkoReportPage = {
+  current_page: number;
+  last_page: number;
+  data: TenkoAlcoholRecord[];
 };
+
+type ReportPage = { startDate: string; endDate: string; page: number };
 
 const PAGE_TIMEOUT_MS = 20_000;
 const PAGE_CONCURRENCY = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const RANGE_DAYS = 7;
 
-async function fetchPage(startDate: string, endDate: string, page: number): Promise<TenkoReportResponse["data"]> {
+async function fetchPage({ startDate, endDate, page }: ReportPage, signal: AbortSignal): Promise<TenkoReportPage> {
   const url = `/alf/api/report/fls?page=${page}&startDate=${startDate}&endDate=${endDate}&per_page=100`;
-  const res = await tenkoFetch(url, { signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) });
-  if (!res.ok) {
-    throw new Error(`TENKO report request failed: HTTP ${res.status} (page ${page})`);
+  const response = await tenkoFetch(url, AbortSignal.any([signal, AbortSignal.timeout(PAGE_TIMEOUT_MS)]));
+  if (!response.ok) throw new Error(`TENKO report request failed: HTTP ${response.status} (page ${page})`);
+
+  const { data } = await response.json() as { data: TenkoReportPage };
+  if (!Array.isArray(data?.data) || !Number.isInteger(data.last_page) || data.last_page < 1 || data.current_page !== page) {
+    throw new Error(`TENKO returned an invalid report page (${page})`);
   }
-  const body = (await res.json()) as TenkoReportResponse;
-  return body.data;
+  return data;
 }
 
-// Pulls every alcohol-check record in [startDate, endDate] (inclusive,
-// "YYYY-MM-DD") — TENKO accepts a wide range in one call, it's not limited
-// to a single day. Page 1 tells us how many pages exist; the rest are
-// fetched a few at a time in parallel instead of one-by-one, since a
-// month can be 20+ pages and TENKO's own per-page latency adds up fast.
-export async function fetchAlcoholReport(startDate: string, endDate: string = startDate): Promise<TenkoAlcoholRecord[]> {
-  const first = await fetchPage(startDate, endDate, 1);
-  const all = [...first.data];
+async function fetchPages(pages: ReportPage[], signal: AbortSignal) {
+  const results = new Array<TenkoReportPage>(pages.length);
+  let next = 0;
 
-  const remainingPages = [];
-  for (let p = 2; p <= first.last_page; p++) remainingPages.push(p);
-
-  for (let i = 0; i < remainingPages.length; i += PAGE_CONCURRENCY) {
-    const batch = remainingPages.slice(i, i + PAGE_CONCURRENCY);
-    const results = await Promise.all(batch.map((p) => fetchPage(startDate, endDate, p)));
-    for (const r of results) all.push(...r.data);
+  async function worker() {
+    while (next < pages.length) {
+      const index = next++;
+      results[index] = await fetchPage(pages[index], signal);
+    }
   }
 
-  return all;
+  await Promise.all(Array.from({ length: Math.min(PAGE_CONCURRENCY, pages.length) }, worker));
+  return results;
+}
+
+// Shorter date windows keep TENKO's per-page latency down for full months.
+// Each window is inclusive and starts the day after the previous one ends.
+export async function fetchAlcoholReport(startDate: string, endDate: string): Promise<TenkoAlcoholRecord[]> {
+  const end = +bangkokMidnight(endDate);
+  const windows: ReportPage[] = [];
+  for (let start = +bangkokMidnight(startDate); start <= end; start += RANGE_DAYS * DAY_MS) {
+    windows.push({
+      startDate: toDateStr(new Date(start)),
+      endDate: toDateStr(new Date(Math.min(end, start + (RANGE_DAYS - 1) * DAY_MS))),
+      page: 1,
+    });
+  }
+
+  const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(50_000)]);
+  try {
+    const firstPages = await fetchPages(windows, signal);
+    const remainingPages = firstPages.flatMap((first, index) =>
+      Array.from({ length: first.last_page - 1 }, (_, offset) => ({ ...windows[index], page: offset + 2 })),
+    );
+    const rest = await fetchPages(remainingPages, signal);
+    return [...firstPages, ...rest].flatMap(({ data }) => data);
+  } finally {
+    controller.abort();
+  }
 }
