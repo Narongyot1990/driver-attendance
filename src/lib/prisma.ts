@@ -1,10 +1,29 @@
 import { PrismaClient } from "@prisma/client";
 
-// One PrismaClient per process in dev (Next.js hot-reloads modules, so
-// without this you'd open a new MongoDB connection pool on every edit).
+// The MongoDB Atlas integration's connection string has no database name
+// in the path (just "/" before the query string), and Mongo refuses an
+// empty db name. Default it to "attendance" when the URI doesn't specify
+// one, instead of requiring everyone to hand-edit the integration's URI.
+function resolvedDatabaseUrl(): string | undefined {
+  const raw = process.env.MONGODB_URI;
+  if (!raw) return raw;
+
+  try {
+    const url = new URL(raw);
+    if (!url.pathname || url.pathname === "/") {
+      url.pathname = "/attendance";
+    }
+    return url.toString();
+  } catch {
+    return raw;
+  }
+}
+
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
-export const prisma = globalForPrisma.prisma ?? new PrismaClient();
+export const prisma =
+  globalForPrisma.prisma ??
+  new PrismaClient({ datasources: { db: { url: resolvedDatabaseUrl() } } });
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
