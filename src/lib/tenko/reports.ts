@@ -11,7 +11,7 @@ export type TenkoAlcoholRecord = {
   alc_state: number;
   note_pass: number | null;
   compare_status: string | null;
-  compare_score: number | null;
+  compare_score: string | number | null; // TENKO sends this as a numeric string, e.g. "94.6000"
   device_id: string | null;
   branch_id: number | null;
   [key: string]: unknown;

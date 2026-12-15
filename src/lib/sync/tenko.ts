@@ -9,6 +9,8 @@ export async function syncTenkoDay(date: string): Promise<{ fetched: number; ups
 
   let upserted = 0;
   for (const r of records) {
+    const compareScore = r.compare_score === null || r.compare_score === "" ? null : Number(r.compare_score);
+
     await prisma.alcoholTest.upsert({
       where: { externalId: r.id },
       update: {
@@ -18,7 +20,7 @@ export async function syncTenkoDay(date: string): Promise<{ fetched: number; ups
         alcState: r.alc_state,
         notePass: r.note_pass,
         compareStatus: r.compare_status,
-        compareScore: r.compare_score,
+        compareScore,
         deviceId: r.device_id,
         branchId: r.branch_id,
         raw: r as object,
@@ -31,7 +33,7 @@ export async function syncTenkoDay(date: string): Promise<{ fetched: number; ups
         alcState: r.alc_state,
         notePass: r.note_pass,
         compareStatus: r.compare_status,
-        compareScore: r.compare_score,
+        compareScore,
         deviceId: r.device_id,
         branchId: r.branch_id,
         raw: r as object,
