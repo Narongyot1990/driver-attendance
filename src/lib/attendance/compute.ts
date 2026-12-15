@@ -130,26 +130,13 @@ export function computeAttendanceDay(
   };
 }
 
-// Recomputes and upserts AttendanceDay for one employee on one date, from
-// whatever AlcoholTest / GpsDriverSession rows are already in the DB.
-export async function recomputeAttendanceDay(employeeId: string, employeeCode: string, nationalId: string | null, date: Date) {
-  const { start, end } = dayRange(date);
-  const isToday = (() => {
-    const now = new Date();
-    return start.getFullYear() === now.getFullYear() && start.getMonth() === now.getMonth() && start.getDate() === now.getDate();
-  })();
+function isSameCalendarDay(a: Date, b: Date) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
 
-  const [tests, sessions] = await Promise.all([
-    prisma.alcoholTest.findMany({ where: { employeeCode, checkinAt: { gte: start, lt: end } } }),
-    nationalId
-      ? prisma.gpsDriverSession.findMany({ where: { driverPersonalCard: nationalId, startTime: { gte: start, lt: end } } })
-      : Promise.resolve([] as GpsDriverSession[]),
-  ]);
-
-  const computed = computeAttendanceDay(tests, sessions, isToday);
-
+async function upsertComputedDay(employeeId: string, date: Date, computed: ComputedDay) {
   await prisma.attendanceDay.upsert({
-    where: { employeeId_date: { employeeId, date: start } },
+    where: { employeeId_date: { employeeId, date } },
     update: {
       status: computed.status,
       checkInAt: computed.checkInAt,
@@ -163,7 +150,7 @@ export async function recomputeAttendanceDay(employeeId: string, employeeCode: s
     },
     create: {
       employeeId,
-      date: start,
+      date,
       status: computed.status,
       checkInAt: computed.checkInAt,
       checkInSource: computed.checkInAt ? "TENKO" : null,
@@ -174,4 +161,50 @@ export async function recomputeAttendanceDay(employeeId: string, employeeCode: s
       flagReason: computed.flagReason,
     },
   });
+}
+
+// Recomputes and upserts AttendanceDay for one employee on one date, from
+// whatever AlcoholTest / GpsDriverSession rows are already in the DB.
+export async function recomputeAttendanceDay(employeeId: string, employeeCode: string, nationalId: string | null, date: Date) {
+  const { start, end } = dayRange(date);
+  const isToday = isSameCalendarDay(start, new Date());
+
+  const [tests, sessions] = await Promise.all([
+    prisma.alcoholTest.findMany({ where: { employeeCode, checkinAt: { gte: start, lt: end } } }),
+    nationalId
+      ? prisma.gpsDriverSession.findMany({ where: { driverPersonalCard: nationalId, startTime: { gte: start, lt: end } } })
+      : Promise.resolve([] as GpsDriverSession[]),
+  ]);
+
+  await upsertComputedDay(employeeId, start, computeAttendanceDay(tests, sessions, isToday));
+}
+
+// Same result as calling recomputeAttendanceDay once per day in
+// [startDate, endDate], but only 2 reads total instead of 2-per-day —
+// this is what the sync route uses for a month-wide backfill.
+export async function recomputeAttendanceRange(
+  employeeId: string,
+  employeeCode: string,
+  nationalId: string | null,
+  startDate: Date,
+  endDate: Date,
+) {
+  const { start: rangeStart } = dayRange(startDate);
+  const { end: rangeEnd } = dayRange(endDate);
+  const today = new Date();
+
+  const [allTests, allSessions] = await Promise.all([
+    prisma.alcoholTest.findMany({ where: { employeeCode, checkinAt: { gte: rangeStart, lt: rangeEnd } } }),
+    nationalId
+      ? prisma.gpsDriverSession.findMany({ where: { driverPersonalCard: nationalId, startTime: { gte: rangeStart, lt: rangeEnd } } })
+      : Promise.resolve([] as GpsDriverSession[]),
+  ]);
+
+  for (let day = new Date(rangeStart); day < rangeEnd; day.setDate(day.getDate() + 1)) {
+    const { start, end } = dayRange(day);
+    const tests = allTests.filter((t) => t.checkinAt >= start && t.checkinAt < end);
+    const sessions = allSessions.filter((s) => s.startTime >= start && s.startTime < end);
+    const computed = computeAttendanceDay(tests, sessions, isSameCalendarDay(start, today));
+    await upsertComputedDay(employeeId, start, computed);
+  }
 }

@@ -25,24 +25,35 @@ type TenkoReportResponse = {
   };
 };
 
-// Pulls every alcohol-check record for one calendar day, following
-// pagination. One call = one day, matching how the sync job runs.
-export async function fetchAlcoholReport(date: string): Promise<TenkoAlcoholRecord[]> {
-  const all: TenkoAlcoholRecord[] = [];
-  let page = 1;
+const PAGE_TIMEOUT_MS = 20_000;
+const PAGE_CONCURRENCY = 5;
 
-  while (true) {
-    const url = `/alf/api/report/fls?page=${page}&startDate=${date}&endDate=${date}&per_page=100`;
-    const res = await tenkoFetch(url);
-    if (!res.ok) {
-      throw new Error(`TENKO report request failed: HTTP ${res.status}`);
-    }
+async function fetchPage(startDate: string, endDate: string, page: number): Promise<TenkoReportResponse["data"]> {
+  const url = `/alf/api/report/fls?page=${page}&startDate=${startDate}&endDate=${endDate}&per_page=100`;
+  const res = await tenkoFetch(url, { signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) });
+  if (!res.ok) {
+    throw new Error(`TENKO report request failed: HTTP ${res.status} (page ${page})`);
+  }
+  const body = (await res.json()) as TenkoReportResponse;
+  return body.data;
+}
 
-    const body = (await res.json()) as TenkoReportResponse;
-    all.push(...body.data.data);
+// Pulls every alcohol-check record in [startDate, endDate] (inclusive,
+// "YYYY-MM-DD") — TENKO accepts a wide range in one call, it's not limited
+// to a single day. Page 1 tells us how many pages exist; the rest are
+// fetched a few at a time in parallel instead of one-by-one, since a
+// month can be 20+ pages and TENKO's own per-page latency adds up fast.
+export async function fetchAlcoholReport(startDate: string, endDate: string = startDate): Promise<TenkoAlcoholRecord[]> {
+  const first = await fetchPage(startDate, endDate, 1);
+  const all = [...first.data];
 
-    if (body.data.current_page >= body.data.last_page) break;
-    page++;
+  const remainingPages = [];
+  for (let p = 2; p <= first.last_page; p++) remainingPages.push(p);
+
+  for (let i = 0; i < remainingPages.length; i += PAGE_CONCURRENCY) {
+    const batch = remainingPages.slice(i, i + PAGE_CONCURRENCY);
+    const results = await Promise.all(batch.map((p) => fetchPage(startDate, endDate, p)));
+    for (const r of results) all.push(...r.data);
   }
 
   return all;

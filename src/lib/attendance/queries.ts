@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import type { AttendanceDay } from "@prisma/client";
 
 function monthRange(year: number, month: number) {
   const start = new Date(year, month - 1, 1);
@@ -23,21 +24,33 @@ function fmtTime(d: Date | null) {
   return d.toTimeString().slice(0, 5);
 }
 
-// One row per active employee: today's status plus this-month counts.
-// This is what replaces the old mock-data.ts driverSummaries.
-export async function getOverviewDrivers(): Promise<OverviewDriver[]> {
-  const employees = await prisma.employee.findMany({ where: { active: true }, orderBy: { id: "asc" } });
+function isSameDate(a: Date, b: Date) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
 
+// One row per active employee: today's status plus this-month counts.
+// Deliberately 2 queries total, not 2-per-employee — this page is read by
+// everyone every time it loads, so it has to stay flat as headcount grows.
+export async function getOverviewDrivers(): Promise<OverviewDriver[]> {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const { start: monthStart, end: monthEnd } = monthRange(now.getFullYear(), now.getMonth() + 1);
 
-  const results: OverviewDriver[] = [];
-  for (const e of employees) {
-    const [todayRow, monthRows] = await Promise.all([
-      prisma.attendanceDay.findFirst({ where: { employeeId: e.id, date: today } }),
-      prisma.attendanceDay.findMany({ where: { employeeId: e.id, date: { gte: monthStart, lt: monthEnd } } }),
-    ]);
+  const [employees, monthRows] = await Promise.all([
+    prisma.employee.findMany({ where: { active: true }, orderBy: { id: "asc" } }),
+    prisma.attendanceDay.findMany({ where: { date: { gte: monthStart, lt: monthEnd } } }),
+  ]);
+
+  const byEmployee = new Map<string, AttendanceDay[]>();
+  for (const row of monthRows) {
+    const list = byEmployee.get(row.employeeId);
+    if (list) list.push(row);
+    else byEmployee.set(row.employeeId, [row]);
+  }
+
+  return employees.map((e) => {
+    const rows = byEmployee.get(e.id) ?? [];
+    const todayRow = rows.find((r) => isSameDate(r.date, today));
 
     const status: OverviewDriver["status"] =
       todayRow?.status === "COMPLETE"
@@ -48,22 +61,22 @@ export async function getOverviewDrivers(): Promise<OverviewDriver[]> {
             ? "NEEDS_REVIEW"
             : "NO_DATA";
 
-    results.push({
+    return {
       id: e.id,
       name: `${e.firstName} ${e.lastName}`.trim(),
       site: e.siteCode,
       status,
       lastCheckIn: fmtTime(todayRow?.checkInAt ?? null),
       lastCheckOut: fmtTime(todayRow?.checkOutAt ?? null),
-      monthComplete: monthRows.filter((r) => r.status === "COMPLETE" || r.status === "IN_PROGRESS").length,
-      monthReview: monthRows.filter((r) => r.status === "NEEDS_REVIEW").length,
-      monthAbsent: monthRows.filter((r) => r.status === "ABSENT").length,
-    });
-  }
-
-  return results;
+      monthComplete: rows.filter((r) => r.status === "COMPLETE" || r.status === "IN_PROGRESS").length,
+      monthReview: rows.filter((r) => r.status === "NEEDS_REVIEW").length,
+      monthAbsent: rows.filter((r) => r.status === "ABSENT").length,
+    };
+  });
 }
 
+// One driver's month: still just 3 queries (parallel), which is fine here
+// since this page only ever loads one employee's data, not the whole roster.
 export async function getDriverMonthData(employeeId: string, year: number, month: number) {
   const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
   if (!employee) return null;

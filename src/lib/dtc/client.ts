@@ -8,6 +8,7 @@ async function dtcPost<T>(path: string, body: Record<string, unknown>): Promise<
     method: "POST",
     headers: { "Content-Type": "application/json; charset=utf-8" },
     body: JSON.stringify({ api_token_key: DTC_API_TOKEN_KEY, ...body }),
+    signal: AbortSignal.timeout(30_000),
   });
 
   if (!res.ok) {

@@ -1,11 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { fetchAlcoholReport } from "@/lib/tenko/reports";
 
-// Pulls one day of TENKO alcohol-check records and upserts them into
-// AlcoholTest, keyed by TENKO's own record id so re-running a date never
-// duplicates rows.
-export async function syncTenkoDay(date: string): Promise<{ fetched: number; upserted: number }> {
-  const records = await fetchAlcoholReport(date);
+// Pulls TENKO alcohol-check records for [startDate, endDate] (inclusive,
+// "YYYY-MM-DD") in one call and upserts them into AlcoholTest, keyed by
+// TENKO's own record id so re-running the same range never duplicates rows.
+export async function syncTenkoRange(startDate: string, endDate: string = startDate): Promise<{ fetched: number; upserted: number }> {
+  const records = await fetchAlcoholReport(startDate, endDate);
 
   let upserted = 0;
   for (const r of records) {
@@ -44,8 +44,8 @@ export async function syncTenkoDay(date: string): Promise<{ fetched: number; ups
 
   await prisma.syncState.upsert({
     where: { source: "TENKO" },
-    update: { lastSyncedAt: new Date(), lastCursor: date },
-    create: { source: "TENKO", lastSyncedAt: new Date(), lastCursor: date },
+    update: { lastSyncedAt: new Date(), lastCursor: endDate },
+    create: { source: "TENKO", lastSyncedAt: new Date(), lastCursor: endDate },
   });
 
   return { fetched: records.length, upserted };
