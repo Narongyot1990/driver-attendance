@@ -1,0 +1,13 @@
+{
+  "sites": [
+    { "code": "CHO", "name": "Chonburi" },
+    { "code": "MTP", "name": "Map Ta Phut" },
+    { "code": "BBN", "name": "Bang Bua Nong" },
+    { "code": "BBT", "name": "Bang Bo Thong" },
+    { "code": "KSN", "name": "Khon San" },
+    { "code": "AYT", "name": "Ayutthaya" }
+  ],
+  "employees": [
+    { "id": "FLS000", "first": "Firstname", "last": "Lastname", "nationalId": "", "driverCardId": "" }
+  ]
+}

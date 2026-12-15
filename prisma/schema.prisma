@@ -1,0 +1,189 @@
+// Prisma ORM v6, MongoDB connector. (Prisma v7 dropped MongoDB support
+// entirely; v8's Mongo support is still Early Access/RC and requires a
+// newer Node than this machine has, so this app stays on the stable v6
+// MongoDB path — see the prisma-mongodb-upgrade skill for the decision.)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("MONGODB_URI")
+}
+
+// ---------------------------------------------------------------------------
+// Master data
+// ---------------------------------------------------------------------------
+
+// One row per driver, keyed by the HR employee code (e.g. "FLS735").
+// nationalId is the join key against DTC's driver_personalcard field —
+// it never changes for a person, unlike the physical RFID card id.
+model Employee {
+  id         String   @id @map("_id") // HR employee code, e.g. "FLS735"
+  firstName  String
+  lastName   String
+  nationalId String?  @unique // Thai citizen ID, 13 digits — join key to DTC
+  siteCode   String? // e.g. "CHO" — see the Site model
+  phone      String?
+  position   String?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  driverCards    DriverCardLink[]
+  attendanceDays AttendanceDay[]
+
+  @@map("employees")
+}
+
+// Office/site codes (CHO, MTP, ...), managed from the Sites page instead
+// of being hard-coded in the app.
+model Site {
+  code      String   @id @map("_id")
+  name      String
+  createdAt DateTime @default(now())
+
+  @@map("sites")
+}
+
+// Every DTC driver_card_id ever seen for a given national ID.
+// Cards get reissued (lost, damaged), so this is an append-only log;
+// the most recently seen row for a nationalId is the "current" card.
+model DriverCardLink {
+  id                 String    @id @default(auto()) @map("_id") @db.ObjectId
+  employeeId         String?
+  employee           Employee? @relation(fields: [employeeId], references: [id])
+  driverCardId       String    @unique // DTC driver_card_id (RFID tag id)
+  driverPersonalCard String // DTC driver_personalcard (national id, unmatched if no Employee yet)
+  fullNameRaw        String? // driver_full_name as DTC reports it, for manual review
+  firstSeenAt        DateTime  @default(now())
+  lastSeenAt         DateTime  @default(now())
+
+  @@index([driverPersonalCard])
+  @@map("driver_card_links")
+}
+
+// ---------------------------------------------------------------------------
+// Raw ingested data (append-only, one row per source record)
+// ---------------------------------------------------------------------------
+
+// Raw TENKO alcohol-test scan log (POST /alf/api/report/fls).
+// One row per physical blow, not yet clustered into a shift.
+model AlcoholTest {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  externalId    Int      @unique // TENKO's own record id — lets sync upsert instead of duplicating
+  employeeCode  String // TENKO employee_code, e.g. "FLS735"
+  checkinAt     DateTime // TENKO checkin_at
+  alcoholValue  Float // TENKO alcohol (numeric mg/100mL)
+  alcState      Int // TENKO alc_state
+  notePass      Int?
+  compareStatus String? // face-match status ("success" | "error")
+  compareScore  Float?
+  deviceId      String?
+  branchId      Int?
+  raw           Json // full original TENKO record, kept for audits
+  createdAt     DateTime @default(now())
+
+  @@index([employeeCode, checkinAt])
+  @@map("alcohol_tests")
+}
+
+// Raw DTC driver-card swipe session (POST /getDriverTransactionReport).
+// One row per "card in reader" session — several per shift is normal.
+model GpsDriverSession {
+  id                 String   @id @default(auto()) @map("_id") @db.ObjectId
+  driverCardId       String
+  driverPersonalCard String
+  gpsId              String
+  truckName          String
+  truckLicense       String?
+  startTime          DateTime
+  endTime            DateTime
+  raw                Json
+  createdAt          DateTime @default(now())
+
+  @@unique([driverCardId, startTime])
+  @@index([driverPersonalCard, startTime])
+  @@index([gpsId, startTime])
+  @@map("gps_driver_sessions")
+}
+
+// Raw DTC trip leg (POST /getStationToStationReport or /getDLTReport).
+// One row per station-to-station leg actually driven.
+model Trip {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  gpsId       String
+  truckName   String
+  stationFrom String?
+  stationTo   String?
+  startTime   DateTime
+  endTime     DateTime
+  distanceKm  Float?
+  raw         Json
+  createdAt   DateTime @default(now())
+
+  @@index([gpsId, startTime])
+  @@map("trips")
+}
+
+// ---------------------------------------------------------------------------
+// Derived data (what the UI actually reads)
+// ---------------------------------------------------------------------------
+
+enum AttendanceStatus {
+  COMPLETE
+  IN_PROGRESS
+  NEEDS_REVIEW
+  ABSENT
+  DAY_OFF
+  FUTURE
+}
+
+// One row per employee per calendar day — computed by the daily job that
+// joins AlcoholTest (clustered into check-in/out) with GpsDriverSession
+// and Trip (clustered into driving periods). This is what every page reads;
+// nothing in the UI queries the raw tables directly.
+model AttendanceDay {
+  id             String           @id @default(auto()) @map("_id") @db.ObjectId
+  employeeId     String
+  employee       Employee         @relation(fields: [employeeId], references: [id])
+  date           DateTime
+  status         AttendanceStatus
+  checkInAt      DateTime?
+  checkInSource  String? // always "TENKO" today; kept generic for future sources
+  checkOutAt     DateTime?
+  checkOutSource String?
+  drivingMinutes Int              @default(0)
+  vehiclesUsed   Json             @default("[]") // string[] of truck names/licenses
+  flagReason     String? // human-readable reason when status = NEEDS_REVIEW / ABSENT
+  computedAt     DateTime         @default(now())
+
+  @@unique([employeeId, date])
+  @@index([date])
+  @@map("attendance_days")
+}
+
+// Cached bearer token for an upstream API that issues long-lived tokens
+// (e.g. TENKO: POST /alf/api/users/login). One row per provider; the sync
+// code checks expiresAt before every call and refreshes just-in-time.
+model ApiToken {
+  provider    String   @id @map("_id") // "TENKO"
+  accessToken String
+  tokenType   String   @default("bearer")
+  expiresAt   DateTime
+  updatedAt   DateTime @updatedAt
+
+  @@map("api_tokens")
+}
+
+// Tracks the last successful pull per upstream source, so the sync job
+// knows where to resume (e.g. "TENKO" -> last checkinAt pulled).
+model SyncState {
+  source       String   @id @map("_id") // "TENKO" | "DTC_DRIVER_TXN" | "DTC_TRIPS"
+  lastSyncedAt DateTime
+  lastCursor   String?
+  updatedAt    DateTime @updatedAt
+
+  @@map("sync_state")
+}
