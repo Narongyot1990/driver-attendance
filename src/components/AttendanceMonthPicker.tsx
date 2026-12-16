@@ -30,6 +30,10 @@ export default function AttendanceMonthPicker({ path, month, currentMonth, compa
           defaultValue={month}
           max={currentMonth}
           required
+          onChange={(event) => {
+            const selectedMonth = event.currentTarget.value;
+            if (selectedMonth) navigate(`${path}?month=${encodeURIComponent(selectedMonth)}`);
+          }}
           className="h-9 w-41 rounded-lg border border-gray-300 bg-white px-2.5 text-sm text-gray-900"
         />
       </label>

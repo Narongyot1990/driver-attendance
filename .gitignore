@@ -56,3 +56,6 @@ prisma7.config.ts
 # Real employee data (names, national IDs) — this repo is public.
 # Copy prisma/seed-data.example.json to this path and fill it in locally.
 /prisma/seed-data.local.json
+
+# Pulled from DTC's internal web API, contains real national IDs — never commit
+.dtc_driver_master.json
