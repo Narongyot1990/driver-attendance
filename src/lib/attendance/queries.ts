@@ -15,9 +15,12 @@ export type OverviewDriver = {
   activityDate: string | null;
   lastCheckIn: string | null;
   lastCheckOut: string | null;
+  gpsFirst: string | null;
+  gpsLast: string | null;
   attendanceMinutes: number | null;
   monthComplete: number;
   monthReview: number;
+  monthAbsent: number;
 };
 
 function groupBy<T>(items: T[], key: (item: T) => string) {
@@ -98,9 +101,16 @@ export async function getOverviewDrivers(month: AttendanceMonth): Promise<Overvi
       activityDate: row?.date ?? null,
       lastCheckIn: row?.checkInAt ? toTimeStr(row.checkInAt) : null,
       lastCheckOut: row?.checkOutAt ? toTimeStr(row.checkOutAt) : null,
+      gpsFirst: row?.gpsFirstStart ? toTimeStr(row.gpsFirstStart) : null,
+      gpsLast: row?.gpsLastEnd ? toTimeStr(row.gpsLastEnd) : null,
       attendanceMinutes: getAttendanceMinutes(row),
       monthComplete: days.filter((day) => day.status === "COMPLETE").length,
       monthReview: days.filter((day) => day.status === "NEEDS_REVIEW").length,
+      // buildAttendanceDays only ever produces a row for a date that has
+      // at least one scan or GPS session, so it never emits "ABSENT"
+      // itself — a day with no row at all (and not still upcoming) is
+      // the actual "no data" day.
+      monthAbsent: Number(month.endDate.slice(-2)) - days.length,
     };
   });
 }

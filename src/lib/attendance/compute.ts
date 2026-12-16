@@ -31,6 +31,8 @@ export type ComputedDay = {
   drivingMinutes: number;
   vehiclesUsed: string[];
   flagReason: string | null;
+  gpsFirstStart: Date | null;
+  gpsLastEnd: Date | null;
 };
 
 export function getAttendanceMinutes(day: ComputedDay | undefined): number | null {
@@ -51,9 +53,16 @@ export function computeAttendanceDay(
     0,
   );
   const vehiclesUsed = Array.from(new Set(sessions.map((s) => s.truckLicense || s.truckName)));
+  const gpsFirstStart = sessions.length
+    ? sessions.reduce((min, s) => (s.startTime < min ? s.startTime : min), sessions[0].startTime)
+    : null;
+  const gpsLastEnd = sessions.length
+    ? sessions.reduce((max, s) => (s.endTime > max ? s.endTime : max), sessions[0].endTime)
+    : null;
+  const gps = { gpsFirstStart, gpsLastEnd };
 
   if (clusters.length === 0 && sessions.length === 0) {
-    return { status: "ABSENT", checkInAt: null, checkOutAt: null, drivingMinutes: 0, vehiclesUsed: [], flagReason: null };
+    return { status: "ABSENT", checkInAt: null, checkOutAt: null, drivingMinutes: 0, vehiclesUsed: [], flagReason: null, ...gps };
   }
 
   if (clusters.length > MAX_TOUCHPOINTS_PER_DAY) {
@@ -64,13 +73,14 @@ export function computeAttendanceDay(
       drivingMinutes,
       vehiclesUsed,
       flagReason: `${clusters.length} alcohol-test touchpoints logged (threshold is ${MAX_TOUCHPOINTS_PER_DAY}/day) — needs manual review.`,
+      ...gps,
     };
   }
 
   if (clusters.length === 1) {
     const checkIn = clusters[0][0].checkinAt;
     if (isToday) {
-      return { status: "IN_PROGRESS", checkInAt: checkIn, checkOutAt: null, drivingMinutes, vehiclesUsed, flagReason: null };
+      return { status: "IN_PROGRESS", checkInAt: checkIn, checkOutAt: null, drivingMinutes, vehiclesUsed, flagReason: null, ...gps };
     }
     return {
       status: "NEEDS_REVIEW",
@@ -79,6 +89,7 @@ export function computeAttendanceDay(
       drivingMinutes,
       vehiclesUsed,
       flagReason: "Only one alcohol-test touchpoint this day — missing a check-in or check-out scan.",
+      ...gps,
     };
   }
 
@@ -100,10 +111,11 @@ export function computeAttendanceDay(
         drivingMinutes,
         vehiclesUsed,
         flagReason: "Driving detected outside the check-in/check-out window — confirm who was driving.",
+        ...gps,
       };
     }
 
-    return { status: "COMPLETE", checkInAt, checkOutAt, drivingMinutes, vehiclesUsed, flagReason: null };
+    return { status: "COMPLETE", checkInAt, checkOutAt, drivingMinutes, vehiclesUsed, flagReason: null, ...gps };
   }
 
   // 0 alcohol clusters but driving happened, or some other odd shape.
@@ -115,6 +127,7 @@ export function computeAttendanceDay(
       drivingMinutes,
       vehiclesUsed,
       flagReason: "Driving detected with no alcohol-test record at all this day.",
+      ...gps,
     };
   }
 
@@ -125,5 +138,6 @@ export function computeAttendanceDay(
     drivingMinutes,
     vehiclesUsed,
     flagReason: `${clusters.length} touchpoints logged — needs manual review.`,
+    ...gps,
   };
 }

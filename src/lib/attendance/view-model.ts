@@ -5,7 +5,15 @@ import { bangkokDayOfMonth } from "@/lib/date";
 export type EventSource = "TENKO" | "DTC_GPS";
 export type TimelineEvent = { start: Date; end?: Date; source: EventSource; label: string };
 export type DayStatus = ComputedDay["status"] | "FUTURE";
-export type CalendarDay = { date: number; status: DayStatus; checkIn: Date | null; checkOut: Date | null; attendanceMinutes: number | null };
+export type CalendarDay = {
+  date: number;
+  status: DayStatus;
+  checkIn: Date | null;
+  checkOut: Date | null;
+  attendanceMinutes: number | null;
+  gpsFirst: Date | null;
+  gpsLast: Date | null;
+};
 export type DayDetail = {
   title: string;
   flag: { tone: "info" | "warn" | "error" | "neutral"; text: string } | null;
@@ -54,6 +62,8 @@ export function buildMonthCalendar(
       checkIn: hasMatchedStart ? row.checkInAt : null,
       checkOut: row?.status === "COMPLETE" ? row.checkOutAt : null,
       attendanceMinutes: getAttendanceMinutes(row),
+      gpsFirst: row?.gpsFirstStart ?? null,
+      gpsLast: row?.gpsLastEnd ?? null,
     });
   }
   return days;

@@ -161,7 +161,7 @@ export default function DriverOverviewTable({ drivers, sites, month, isCurrentMo
                 <div><dt className="font-semibold text-gray-900">No data</dt><dd>No TENKO scans or stored GPS activity {isCurrentMonth ? "today" : "in the selected month"}.</dd></div>
                 <div><dt className="font-semibold text-gray-900">Checked out</dt><dd>Two TENKO scan groups used as check-in and checkout, with no attendance rule flagged.</dd></div>
                 <div><dt className="font-semibold text-gray-900">Needs review</dt><dd>The attendance rules flagged scan timing, missing scans, or a mismatch with GPS activity.</dd></div>
-                <div><dt className="font-semibold text-gray-900">Month totals</dt><dd>Out counts days with check-in and check-out. Review counts flagged days in the selected month.</dd></div>
+                <div><dt className="font-semibold text-gray-900">Month totals</dt><dd>Out counts checked-out days, Review counts flagged days, and No data counts days with neither TENKO nor GPS activity — all for the selected month. On shift isn&apos;t included here since it only applies to today.</dd></div>
                 {!isCurrentMonth && <div><dt className="font-semibold text-gray-900">Latest activity</dt><dd>Checked out and Needs review refer to each driver’s most recent activity day that month.</dd></div>}
               </dl>
             </details>
@@ -176,18 +176,19 @@ export default function DriverOverviewTable({ drivers, sites, month, isCurrentMo
         >
           <table className="w-full min-w-[68rem] table-fixed border-separate border-spacing-0 text-sm">
             <colgroup>
-              <col className="w-[20%]" />
+              <col className="w-[18%]" />
               <col className="w-[6%]" />
               <col className="w-[12%]" />
-              <col className="w-[9.5%]" />
-              <col className="w-[9.5%]" />
+              <col className="w-[8%]" />
+              <col className="w-[8%]" />
               <col className="w-[9%]" />
-              <col className="w-[9%]" />
-              <col className="w-[7%]" />
+              <col className="w-[8%]" />
+              <col className="w-[8%]" />
             </colgroup>
             <colgroup>
               <col className="w-[4%]" />
-              <col className="w-[5%]" />
+              <col className="w-[4%]" />
+              <col className="w-[4%]" />
             </colgroup>
             <colgroup>
               <col className="w-[9%]" />
@@ -197,19 +198,26 @@ export default function DriverOverviewTable({ drivers, sites, month, isCurrentMo
                 <Th>Driver</Th>
                 <Th>CPO</Th>
                 <Th>Status</Th>
-                <Th>TENKO Start</Th>
-                <Th>TENKO End</Th>
+                <th scope="colgroup" colSpan={2} className="bg-teal-50 px-2 pt-2 text-center text-xs font-semibold whitespace-nowrap text-teal-800">
+                  TENKO
+                </th>
                 <Th>Attendance Duration</Th>
-                <Th>DTC Total Duration</Th>
-                <Th>End Gap</Th>
-                <th scope="colgroup" colSpan={2} className="px-2 pt-2 text-center text-xs font-semibold whitespace-nowrap text-gray-700">
+                <th scope="colgroup" colSpan={2} className="bg-violet-50 px-2 pt-2 text-center text-xs font-semibold whitespace-nowrap text-violet-800">
+                  DTC GPS
+                </th>
+                <th scope="colgroup" colSpan={3} className="px-2 pt-2 text-center text-xs font-semibold whitespace-nowrap text-gray-700">
                   Month totals
                 </th>
                 <Th>Details</Th>
               </tr>
               <tr>
+                <th scope="col" title="Alcohol-test check-in time (TENKO)" className="border-b border-gray-200 bg-teal-50/60 px-1 pb-2 text-center text-[11px] font-normal whitespace-nowrap text-gray-600">Start</th>
+                <th scope="col" title="Alcohol-test check-out time (TENKO)" className="border-b border-gray-200 bg-teal-50/60 px-1 pb-2 text-center text-[11px] font-normal whitespace-nowrap text-gray-600">End</th>
+                <th scope="col" title="Earliest GPS driving session this day (DTC)" className="border-b border-gray-200 bg-violet-50/60 px-1 pb-2 text-center text-[11px] font-normal whitespace-nowrap text-gray-600">First</th>
+                <th scope="col" title="Latest GPS driving session this day (DTC)" className="border-b border-gray-200 bg-violet-50/60 px-1 pb-2 text-center text-[11px] font-normal whitespace-nowrap text-gray-600">Last</th>
                 <th scope="col" title="Days checked out" className="border-b border-gray-200 px-1 pb-2 text-center text-[11px] font-normal whitespace-nowrap text-gray-600">Out</th>
                 <th scope="col" title="Days needing review" className="border-b border-gray-200 px-1 pb-2 text-center text-[11px] font-normal whitespace-nowrap text-gray-600">Review</th>
+                <th scope="col" title="Days with no TENKO scans or GPS activity" className="border-b border-gray-200 px-1 pb-2 text-center text-[11px] font-normal whitespace-nowrap text-gray-600">No data</th>
               </tr>
             </thead>
             <tbody>
@@ -253,10 +261,15 @@ export default function DriverOverviewTable({ drivers, sites, month, isCurrentMo
                         </span>
                       )}
                     </Td>
-                    <Td><span title="DTC duration is awaiting session reconciliation" className="text-gray-500">—</span></Td>
-                    <Td><span title="End gap is awaiting shift matching" className="text-gray-500">—</span></Td>
+                    <Td>
+                      <AttendanceTime time={d.gpsFirst} />
+                    </Td>
+                    <Td>
+                      <AttendanceTime time={d.gpsLast} />
+                    </Td>
                     <MonthCount count={d.monthComplete} label="checked out" />
                     <MonthCount count={d.monthReview} label="needing review" />
+                    <MonthCount count={d.monthAbsent} label="with no data" />
                     <Td>
                       <NavigationLink
                         href={`/drivers/${encodeURIComponent(d.id)}?month=${month}`}
@@ -269,7 +282,7 @@ export default function DriverOverviewTable({ drivers, sites, month, isCurrentMo
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={11} className="p-3 text-sm text-gray-600">
+                  <td colSpan={12} className="p-3 text-sm text-gray-600">
                     <div className="max-w-[calc(100vw-4rem)]">
                       {notice ?? (drivers.length === 0 ? "No employees yet — add some from “Manage employees”." : "No drivers match this filter.")}
                     </div>
@@ -298,13 +311,7 @@ function Td({ children }: { children: React.ReactNode }) {
 
 function AttendanceTime({ time }: { time: string | null }) {
   if (!time) return <span className="text-gray-500">—</span>;
-
-  return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-      <span className="text-gray-900 tabular-nums">{time}</span>
-      <span className="rounded-md bg-teal-100 px-1 py-0.5 text-[10px] font-bold text-teal-800">TENKO</span>
-    </span>
-  );
+  return <span className="text-gray-900 tabular-nums">{time}</span>;
 }
 
 function MonthCount({ label, count }: { label: string; count: number }) {
