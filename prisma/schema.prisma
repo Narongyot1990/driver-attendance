@@ -187,3 +187,30 @@ model SyncState {
 
   @@map("sync_state")
 }
+
+type OperationalActionUpdate {
+  status     String
+  owner      String
+  operator   String
+  notes      String
+  outcome    String
+  recordedAt DateTime
+}
+
+model OperationalAction {
+  id               String                    @id @map("_id")
+  employeeCode     String
+  employeeName     String
+  siteCode         String
+  testAt           DateTime
+  reportDate       String
+  alcoholValue     Float
+  alcoholState     Int
+  status           String
+  owner            String
+  resolvedOn       String?
+  revision         Int                       @default(1)
+  history          OperationalActionUpdate[]
+
+  @@map("operational_actions")
+}

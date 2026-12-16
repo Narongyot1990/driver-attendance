@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import AttendanceNavigation from "@/components/AttendanceNavigation";
 import AttendanceMonthPicker, { AttendanceMonthLoading, AttendanceMonthUnavailable } from "@/components/AttendanceMonthPicker";
 import DriverOverviewTable, { DriverOverviewWorkspace } from "@/components/DriverOverviewTable";
 import { getOverviewDrivers } from "@/lib/attendance/queries";
@@ -13,6 +14,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/">) {
 
   return (
     <DriverOverviewWorkspace
+      navigation={<AttendanceNavigation active="/" />}
       monthPicker={<AttendanceMonthPicker path="/" month={month.key} currentMonth={month.currentMonth} compact />}
     >
       <Suspense

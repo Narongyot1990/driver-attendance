@@ -28,23 +28,16 @@ const statusDots: Record<DriverStatus, string> = {
   NO_DATA: "bg-red-600",
 };
 
-const DriverSearch = createContext("");
+const DriverSearch = createContext<readonly [string, (value: string) => void]>(["", () => {}]);
 
-export function DriverOverviewWorkspace({ monthPicker, children }: { monthPicker: ReactNode; children: ReactNode }) {
-  const [search, setSearch] = useState("");
+export function DriverOverviewWorkspace({ navigation, monthPicker, children }: { navigation: ReactNode; monthPicker: ReactNode; children: ReactNode }) {
+  const search = useState("");
   return (
     <DriverSearch.Provider value={search}>
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6">
+        {navigation}
         <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h1 className="mr-auto text-lg font-bold text-gray-900">Attendance</h1>
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            aria-label="Search driver or ID"
-            placeholder="Search driver or ID"
-            className="h-9 min-w-36 max-w-full flex-1 rounded-lg border border-gray-300 bg-white px-3 text-sm sm:max-w-52"
-          />
+          <h1 className="mr-auto text-lg font-bold text-gray-900">Driver Attendance</h1>
           {monthPicker}
           <nav aria-label="Manage attendance" className="flex flex-wrap gap-2">
             <NavigationLink href="/sites" className="inline-flex h-9 items-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50">
@@ -70,7 +63,7 @@ export default function DriverOverviewTable({ drivers, sites, month, isCurrentMo
 }) {
   const [activeSites, setActiveSites] = useState<Set<string>>(new Set());
   const [statusFilter, setStatusFilter] = useState<DriverStatus | null>(null);
-  const search = useContext(DriverSearch);
+  const [search, setSearch] = useContext(DriverSearch);
   const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -142,27 +135,37 @@ export default function DriverOverviewTable({ drivers, sites, month, isCurrentMo
       </div>
 
       <section aria-label="Driver attendance list" className="rounded-xl border border-gray-200 bg-white">
-        <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-t-xl border-b border-gray-200 px-3 py-2 sm:flex">
-          <p aria-live="polite" className="min-w-0 truncate text-xs font-semibold text-gray-700 tabular-nums sm:mr-auto">
-            {notice ? "— drivers" : `${filtered.length} of ${matchingDrivers.length} drivers`}
-          </p>
-          <div className="col-span-2 col-start-1 row-start-2 flex gap-2">
+        <div className="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-t-xl border-b border-gray-200 px-3 py-2">
+          <div className="flex w-full min-w-0 items-center gap-3 md:w-auto md:flex-1">
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              aria-label="Search driver or ID"
+              placeholder="Search driver or ID"
+              className="h-8 min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-2.5 text-sm sm:max-w-52"
+            />
+            <p aria-live="polite" className="shrink-0 text-xs font-semibold whitespace-nowrap text-gray-700 tabular-nums">
+              {notice ? "— drivers" : `${filtered.length} of ${matchingDrivers.length} drivers`}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <StatusButton status="OK" count={notice ? undefined : counts.OK} selected={statusFilter === "OK"} onClick={() => toggleStatus("OK")} />
             <StatusButton status="NEEDS_REVIEW" count={notice ? undefined : counts.NEEDS_REVIEW} selected={statusFilter === "NEEDS_REVIEW"} onClick={() => toggleStatus("NEEDS_REVIEW")} />
+            <details className="text-xs text-gray-600">
+              <summary className="cursor-pointer rounded-md px-2 py-1.5 font-semibold hover:bg-gray-100">Status guide</summary>
+              <dl className="absolute top-full right-2 z-20 mt-1 w-64 space-y-2 rounded-lg border border-gray-200 bg-white p-3 shadow-lg">
+                {isCurrentMonth && (
+                  <div><dt className="font-semibold text-gray-900">On shift</dt><dd>One TENKO scan group today, with checkout still pending.</dd></div>
+                )}
+                <div><dt className="font-semibold text-gray-900">No data</dt><dd>No TENKO scans or stored GPS activity {isCurrentMonth ? "today" : "in the selected month"}.</dd></div>
+                <div><dt className="font-semibold text-gray-900">Checked out</dt><dd>Two TENKO scan groups used as check-in and checkout, with no attendance rule flagged.</dd></div>
+                <div><dt className="font-semibold text-gray-900">Needs review</dt><dd>The attendance rules flagged scan timing, missing scans, or a mismatch with GPS activity.</dd></div>
+                <div><dt className="font-semibold text-gray-900">Month totals</dt><dd>Out counts days with check-in and check-out. Review counts flagged days in the selected month.</dd></div>
+                {!isCurrentMonth && <div><dt className="font-semibold text-gray-900">Latest activity</dt><dd>Checked out and Needs review refer to each driver’s most recent activity day that month.</dd></div>}
+              </dl>
+            </details>
           </div>
-          <details className="col-start-2 row-start-1 justify-self-end text-xs text-gray-600">
-            <summary className="cursor-pointer rounded-md px-2 py-1.5 font-semibold hover:bg-gray-100">Status guide</summary>
-            <dl className="absolute top-full right-2 z-20 mt-1 w-64 space-y-2 rounded-lg border border-gray-200 bg-white p-3 shadow-lg">
-              {isCurrentMonth && (
-                <div><dt className="font-semibold text-gray-900">On shift</dt><dd>One TENKO scan group today, with checkout still pending.</dd></div>
-              )}
-              <div><dt className="font-semibold text-gray-900">No data</dt><dd>No TENKO scans or stored GPS activity {isCurrentMonth ? "today" : "in the selected month"}.</dd></div>
-              <div><dt className="font-semibold text-gray-900">Checked out</dt><dd>Two TENKO scan groups used as check-in and checkout, with no attendance rule flagged.</dd></div>
-              <div><dt className="font-semibold text-gray-900">Needs review</dt><dd>The attendance rules flagged scan timing, missing scans, or a mismatch with GPS activity.</dd></div>
-              <div><dt className="font-semibold text-gray-900">Month totals</dt><dd>Out counts days with check-in and check-out. Review counts flagged days in the selected month.</dd></div>
-              {!isCurrentMonth && <div><dt className="font-semibold text-gray-900">Latest activity</dt><dd>Checked out and Needs review refer to each driver’s most recent activity day that month.</dd></div>}
-            </dl>
-          </details>
         </div>
         <div
           ref={list}
@@ -171,36 +174,42 @@ export default function DriverOverviewTable({ drivers, sites, month, isCurrentMo
           tabIndex={0}
           className="h-[58dvh] overflow-auto overscroll-contain rounded-b-xl [scrollbar-gutter:stable] focus-visible:outline-2 focus-visible:outline-gray-700 md:h-[max(18rem,calc(100dvh-15rem))]"
         >
-          <table className="w-full min-w-[50rem] table-fixed border-separate border-spacing-0 text-sm">
+          <table className="w-full min-w-[68rem] table-fixed border-separate border-spacing-0 text-sm">
             <colgroup>
-              <col className="w-[24%]" />
+              <col className="w-[20%]" />
+              <col className="w-[6%]" />
+              <col className="w-[12%]" />
+              <col className="w-[9.5%]" />
+              <col className="w-[9.5%]" />
               <col className="w-[9%]" />
-              <col className="w-[16%]" />
-              <col className="w-[13.5%]" />
-              <col className="w-[13.5%]" />
+              <col className="w-[9%]" />
+              <col className="w-[7%]" />
             </colgroup>
             <colgroup>
-              <col className="w-[6.5%]" />
-              <col className="w-[6.5%]" />
+              <col className="w-[4%]" />
+              <col className="w-[5%]" />
             </colgroup>
             <colgroup>
-              <col className="w-[11%]" />
+              <col className="w-[9%]" />
             </colgroup>
             <thead className="sticky top-0 z-10 bg-gray-50">
               <tr>
                 <Th>Driver</Th>
-                <Th>Site</Th>
-                <Th>{isCurrentMonth ? "Today" : "Latest activity"}</Th>
-                <Th>Check-in</Th>
-                <Th>Check-out</Th>
+                <Th>CPO</Th>
+                <Th>Status</Th>
+                <Th>TENKO Start</Th>
+                <Th>TENKO End</Th>
+                <Th>Attendance Duration</Th>
+                <Th>DTC Total Duration</Th>
+                <Th>End Gap</Th>
                 <th scope="colgroup" colSpan={2} className="px-2 pt-2 text-center text-xs font-semibold whitespace-nowrap text-gray-700">
                   Month totals
                 </th>
                 <Th>Details</Th>
               </tr>
               <tr>
-                <th scope="col" title="Days checked out" className="border-b border-gray-200 px-2 pb-2 text-right text-[11px] font-normal whitespace-nowrap text-gray-600">Out</th>
-                <th scope="col" title="Days needing review" className="border-b border-gray-200 px-2 pb-2 text-right text-[11px] font-normal whitespace-nowrap text-gray-600">Review</th>
+                <th scope="col" title="Days checked out" className="border-b border-gray-200 px-1 pb-2 text-center text-[11px] font-normal whitespace-nowrap text-gray-600">Out</th>
+                <th scope="col" title="Days needing review" className="border-b border-gray-200 px-1 pb-2 text-center text-[11px] font-normal whitespace-nowrap text-gray-600">Review</th>
               </tr>
             </thead>
             <tbody>
@@ -235,6 +244,9 @@ export default function DriverOverviewTable({ drivers, sites, month, isCurrentMo
                         ? <span title="Waiting for check-out" className="text-xs font-medium text-gray-700">Pending</span>
                         : <AttendanceTime time={d.lastCheckOut} />}
                     </Td>
+                    <Td><span title="Attendance duration is awaiting shift matching" className="text-gray-500">—</span></Td>
+                    <Td><span title="DTC duration is awaiting session reconciliation" className="text-gray-500">—</span></Td>
+                    <Td><span title="End gap is awaiting shift matching" className="text-gray-500">—</span></Td>
                     <MonthCount count={d.monthComplete} label="checked out" />
                     <MonthCount count={d.monthReview} label="needing review" />
                     <Td>
@@ -249,7 +261,7 @@ export default function DriverOverviewTable({ drivers, sites, month, isCurrentMo
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="p-3 text-sm text-gray-600">
+                  <td colSpan={11} className="p-3 text-sm text-gray-600">
                     <div className="max-w-[calc(100vw-4rem)]">
                       {notice ?? (drivers.length === 0 ? "No employees yet — add some from “Manage employees”." : "No drivers match this filter.")}
                     </div>
@@ -266,14 +278,14 @@ export default function DriverOverviewTable({ drivers, sites, month, isCurrentMo
 
 function Th({ children }: { children: ReactNode }) {
   return (
-    <th scope="col" rowSpan={2} className="whitespace-nowrap border-b border-gray-200 px-3 py-2.5 text-left text-xs font-semibold text-gray-600">
+    <th scope="col" rowSpan={2} className="border-b border-gray-200 px-2 py-2.5 text-left text-xs leading-tight font-semibold text-gray-600">
       {children}
     </th>
   );
 }
 
 function Td({ children }: { children: React.ReactNode }) {
-  return <td className="border-b border-gray-100 px-3 py-2 align-middle">{children}</td>;
+  return <td className="border-b border-gray-100 px-2 py-2 align-middle">{children}</td>;
 }
 
 function AttendanceTime({ time }: { time: string | null }) {
@@ -292,7 +304,7 @@ function MonthCount({ label, count }: { label: string; count: number }) {
   return (
     <td
       title={description}
-      className={`relative border-b border-gray-100 px-2 py-2 text-right align-middle tabular-nums ${count === 0 ? "text-gray-500" : "font-medium text-gray-900"}`}
+      className={`relative border-b border-gray-100 px-2 py-2 text-center align-middle tabular-nums ${count === 0 ? "text-gray-500" : "font-medium text-gray-900"}`}
     >
       <span aria-hidden="true">{count}</span>
       <span className="sr-only">{description}</span>
@@ -339,7 +351,7 @@ function StatusButton({ status, count, selected, onClick }: {
       disabled={count === undefined}
       aria-pressed={selected}
       onClick={onClick}
-      className={`inline-flex w-31 items-center justify-between gap-1 rounded-md px-2 py-1.5 text-xs font-semibold whitespace-nowrap enabled:hover:brightness-95 ${attendanceColors[status]} ${selected ? "ring-1 ring-inset ring-current" : ""}`}
+      className={`inline-flex w-28 items-center justify-between gap-1 rounded-md px-1.5 py-1.5 text-xs font-semibold whitespace-nowrap enabled:hover:brightness-95 sm:w-31 sm:px-2 ${attendanceColors[status]} ${selected ? "ring-1 ring-inset ring-current" : ""}`}
     >
       {statusLabels[status]} <span className="tabular-nums">{count ?? "—"}</span>
     </button>
