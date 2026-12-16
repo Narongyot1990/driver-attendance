@@ -8,7 +8,10 @@ async function dtcPost<T>(path: string, body: Record<string, unknown>): Promise<
     method: "POST",
     headers: { "Content-Type": "application/json; charset=utf-8" },
     body: JSON.stringify({ api_token_key: DTC_API_TOKEN_KEY, ...body }),
-    signal: AbortSignal.timeout(30_000),
+    // Latency scales with (days * drivers) in the request, not just days —
+    // with 51 drivers now linked (was 29), even a single day can take
+    // longer than the old 30s budget.
+    signal: AbortSignal.timeout(60_000),
   });
 
   if (!res.ok) {
