@@ -15,6 +15,7 @@ export type OverviewDriver = {
   activityDate: string | null;
   lastCheckIn: string | null;
   lastCheckOut: string | null;
+  attendanceMinutes: number | null;
   monthComplete: number;
   monthReview: number;
 };
@@ -89,6 +90,9 @@ export async function getOverviewDrivers(month: AttendanceMonth): Promise<Overvi
       : row?.status === "IN_PROGRESS" ? "ON_SHIFT"
       : row?.status === "NEEDS_REVIEW" ? "NEEDS_REVIEW"
       : "NO_DATA";
+    const attendanceMinutes = row?.status === "COMPLETE" && row.checkInAt && row.checkOutAt && row.checkOutAt >= row.checkInAt
+      ? Math.floor(+row.checkOutAt / 60_000) - Math.floor(+row.checkInAt / 60_000)
+      : null;
     return {
       id: employee.id,
       name: `${employee.firstName} ${employee.lastName}`.trim(),
@@ -97,6 +101,7 @@ export async function getOverviewDrivers(month: AttendanceMonth): Promise<Overvi
       activityDate: row?.date ?? null,
       lastCheckIn: row?.checkInAt ? toTimeStr(row.checkInAt) : null,
       lastCheckOut: row?.checkOutAt ? toTimeStr(row.checkOutAt) : null,
+      attendanceMinutes,
       monthComplete: days.filter((day) => day.status === "COMPLETE").length,
       monthReview: days.filter((day) => day.status === "NEEDS_REVIEW").length,
     };

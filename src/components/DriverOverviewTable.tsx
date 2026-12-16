@@ -244,7 +244,15 @@ export default function DriverOverviewTable({ drivers, sites, month, isCurrentMo
                         ? <span title="Waiting for check-out" className="text-xs font-medium text-gray-700">Pending</span>
                         : <AttendanceTime time={d.lastCheckOut} />}
                     </Td>
-                    <Td><span title="Attendance duration is awaiting shift matching" className="text-gray-500">—</span></Td>
+                    <Td>
+                      {d.attendanceMinutes === null ? (
+                        <span title="Requires a matched TENKO Start and End" className="text-gray-500">—</span>
+                      ) : (
+                        <span title="TENKO End minus TENKO Start" className="whitespace-nowrap font-medium tabular-nums">
+                          {Math.floor(d.attendanceMinutes / 60)}h {String(d.attendanceMinutes % 60).padStart(2, "0")}m
+                        </span>
+                      )}
+                    </Td>
                     <Td><span title="DTC duration is awaiting session reconciliation" className="text-gray-500">—</span></Td>
                     <Td><span title="End gap is awaiting shift matching" className="text-gray-500">—</span></Td>
                     <MonthCount count={d.monthComplete} label="checked out" />
