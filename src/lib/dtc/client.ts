@@ -8,10 +8,12 @@ async function dtcPost<T>(path: string, body: Record<string, unknown>): Promise<
     method: "POST",
     headers: { "Content-Type": "application/json; charset=utf-8" },
     body: JSON.stringify({ api_token_key: DTC_API_TOKEN_KEY, ...body }),
-    // Latency scales with (days * drivers) in the request, not just days —
-    // with 51 drivers now linked (was 29), even a single day can take
-    // longer than the old 30s budget.
-    signal: AbortSignal.timeout(60_000),
+    // DTC's own latency varies a lot run to run, not just with request
+    // size — 60s still wasn't enough for a single day at 51 drivers.
+    // Generous on purpose: the retry/backoff in sync/dtc.ts handles
+    // genuine failures, this just avoids aborting calls that were about
+    // to succeed.
+    signal: AbortSignal.timeout(120_000),
   });
 
   if (!res.ok) {

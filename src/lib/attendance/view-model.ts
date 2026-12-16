@@ -1,11 +1,11 @@
-import type { AlcoholScan, DrivingSession } from "./compute";
+import { getAttendanceMinutes, type AlcoholScan, type ComputedDay, type DrivingSession } from "./compute";
 import type { LiveAttendanceDay } from "./queries";
 import { bangkokDayOfMonth } from "@/lib/date";
 
 export type EventSource = "TENKO" | "DTC_GPS";
 export type TimelineEvent = { start: Date; end?: Date; source: EventSource; label: string };
-export type DayStatus = "COMPLETE" | "IN_PROGRESS" | "NEEDS_REVIEW" | "ABSENT" | "DAY_OFF" | "FUTURE";
-export type CalendarDay = { date: number; status: DayStatus; checkIn: Date | null; checkOut: Date | null };
+export type DayStatus = ComputedDay["status"] | "FUTURE";
+export type CalendarDay = { date: number; status: DayStatus; checkIn: Date | null; checkOut: Date | null; attendanceMinutes: number | null };
 export type DayDetail = {
   title: string;
   flag: { tone: "info" | "warn" | "error" | "neutral"; text: string } | null;
@@ -44,16 +44,16 @@ export function buildMonthCalendar(
 
   const days: CalendarDay[] = [];
   for (let d = 1; d <= total; d++) {
-    const dow = weekdayMon0(year, month, d);
-    const isOff = dow === 5 || dow === 6;
     const isFuture = isCurrentMonth ? d > todayDate : year > todayYear || (year === todayYear && month > todayMonth);
     const row = byDate.get(d);
+    const hasMatchedStart = row?.status === "COMPLETE" || row?.status === "IN_PROGRESS";
 
     days.push({
       date: d,
-      status: row?.status ?? (isFuture ? "FUTURE" : isOff ? "DAY_OFF" : "ABSENT"),
-      checkIn: row?.checkInAt ?? null,
-      checkOut: row?.checkOutAt ?? null,
+      status: row?.status ?? (isFuture ? "FUTURE" : "ABSENT"),
+      checkIn: hasMatchedStart ? row.checkInAt : null,
+      checkOut: row?.status === "COMPLETE" ? row.checkOutAt : null,
+      attendanceMinutes: getAttendanceMinutes(row),
     });
   }
   return days;
@@ -88,17 +88,13 @@ export function buildDayDetail(
     })),
   ].sort((a, b) => +a.start - +b.start);
 
-  const dow = weekdayMon0(year, month, date);
   if (!row) {
     const [todayYear, todayMonth, todayDate] = today.split("-").map(Number);
     const isFuture = year > todayYear || (year === todayYear && month > todayMonth) || (year === todayYear && month === todayMonth && date > todayDate);
     if (isFuture) {
       return { title, flag: { tone: "neutral", text: "This day has not happened yet." }, timeline: [] };
     }
-    if (dow === 5 || dow === 6) {
-      return { title, flag: { tone: "neutral", text: "Weekly day off - no shift scheduled." }, timeline: [] };
-    }
-    return { title, flag: null, timeline: [] };
+    return { title, flag: null, timeline };
   }
 
   const toneByStatus = { NEEDS_REVIEW: "warn", ABSENT: "error", IN_PROGRESS: "info" } as const;

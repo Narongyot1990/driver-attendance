@@ -25,13 +25,18 @@ function clusterAlcoholTests(tests: AlcoholScan[]): AlcoholScan[][] {
 }
 
 export type ComputedDay = {
-  status: "COMPLETE" | "IN_PROGRESS" | "NEEDS_REVIEW" | "ABSENT" | "DAY_OFF";
+  status: "COMPLETE" | "IN_PROGRESS" | "NEEDS_REVIEW" | "ABSENT";
   checkInAt: Date | null;
   checkOutAt: Date | null;
   drivingMinutes: number;
   vehiclesUsed: string[];
   flagReason: string | null;
 };
+
+export function getAttendanceMinutes(day: ComputedDay | undefined): number | null {
+  if (day?.status !== "COMPLETE" || !day.checkInAt || !day.checkOutAt || day.checkOutAt < day.checkInAt) return null;
+  return Math.floor(+day.checkOutAt / 60_000) - Math.floor(+day.checkInAt / 60_000);
+}
 
 // The core join: TENKO touchpoints decide check-in/check-out, DTC driver
 // sessions decide how much driving happened and in which vehicles.
