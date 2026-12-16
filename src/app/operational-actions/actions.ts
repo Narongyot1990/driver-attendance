@@ -1,33 +1,12 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { todayBangkok } from "@/lib/date";
 import { actionOutcomes, actionOwners, actionStatuses, initialActionStatus, reviewActionStatus } from "@/lib/operational-actions";
 import { displaySavedAction, readTenkoActionRows, validActionDate } from "@/lib/operational-actions-data";
-import { resolveAttendanceMonth } from "@/lib/attendance/month";
-import { endOperationalActionSession, getOperationalActionAccess, startOperationalActionSession } from "@/lib/operational-action-access";
-
-export async function unlockOperationalActions(_previous: string, form: FormData) {
-  if (!await startOperationalActionSession(String(form.get("password") ?? ""))) {
-    return "The access password is incorrect.";
-  }
-  const month = resolveAttendanceMonth(form.get("month"));
-  redirect(`/operational-actions?month=${month.key}`);
-}
-
-export async function lockOperationalActions() {
-  await endOperationalActionSession();
-  redirect("/operational-actions");
-}
 
 export async function saveOperationalAction(form: FormData) {
-  const access = await getOperationalActionAccess();
-  if (access !== "local" && access !== "signed-in") {
-    return { error: "Unlock the Action Centre before saving. Your form values are still available." };
-  }
-
   const id = String(form.get("id") ?? "");
   const date = String(form.get("date") ?? "");
   const revision = String(form.get("revision") ?? "");
