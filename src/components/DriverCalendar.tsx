@@ -4,13 +4,10 @@ import { useState } from "react";
 import type { CalendarDay, DayDetail, DayStatus, EventSource } from "@/lib/attendance/view-model";
 import { formatDuration, formatEndGap } from "@/lib/attendance/duration";
 import { formatIncentiveUnits, getIncentiveUnits, incentiveTypes, type IncentiveUnits } from "@/lib/incentives";
-import { toDateStr, toTimeStr } from "@/lib/date";
+import { toDateDMY, toDateStr, toTimeStr } from "@/lib/date";
 import ShiftReview, { type ShiftReviewState } from "./ShiftReview";
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const timelineDate = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Bangkok",
-});
 
 const dayStyles: Record<DayStatus, { label: string; mark: string; tone: string }> = {
   COMPLETE: { label: "Complete", mark: "✓", tone: "bg-emerald-100 text-emerald-800" },
@@ -273,13 +270,13 @@ function EventTime({ start, end }: { start: Date; end?: Date }) {
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-1 gap-y-0.5 text-xs font-semibold text-gray-900 tabular-nums">
       <time dateTime={start.toISOString()} className="whitespace-nowrap">
-        <span className="font-normal text-gray-600">{timelineDate.format(start)}</span> {toTimeStr(start)}
+        <span className="font-normal text-gray-600">{toDateDMY(start)}</span> {toTimeStr(start)}
       </time>
       {end && (
         <>
           <span>–</span>
           <time dateTime={end.toISOString()} className="whitespace-nowrap">
-            {spansMidnight && <><span className="font-normal text-gray-600">{timelineDate.format(end)}</span>{" "}</>}
+            {spansMidnight && <><span className="font-normal text-gray-600">{toDateDMY(end)}</span>{" "}</>}
             {toTimeStr(end)}
           </time>
         </>
@@ -297,7 +294,7 @@ function TimelineTime({ label, value, source, fallback = "—" }: { label: strin
         {value ? (
           <time dateTime={value.toISOString()} className="flex flex-col gap-0.5">
             <span>{toTimeStr(value)}</span>
-            <span className="text-[11px] font-normal text-gray-600">{timelineDate.format(value)}</span>
+            <span className="text-[11px] font-normal text-gray-600">{toDateDMY(value)}</span>
           </time>
         ) : fallback}
       </dd>

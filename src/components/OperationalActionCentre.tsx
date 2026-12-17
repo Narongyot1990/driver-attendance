@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
 import AttendanceMonthPicker from "./AttendanceMonthPicker";
 import { saveOperationalAction } from "@/app/operational-actions/actions";
+import { toDateTimeDMY } from "@/lib/date";
 import {
   actionOutcomes, actionOwners, actionStatuses, actionStatusDetails, closedActionStatuses,
   initialActionStatus, reviewActionStatus, type OperationalActionRow,
@@ -11,7 +12,6 @@ import {
 
 const panel = "rounded-xl border border-slate-200 bg-white shadow-sm";
 const field = "h-9 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-800";
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok" });
 
 function offsetMonth(month: string, offset: number) {
   const day = new Date(month + "-01T00:00:00Z");
@@ -141,7 +141,7 @@ export default function OperationalActionCentre({ month, currentMonth, siteCodes
                     <td className="border-t border-slate-100 p-2.5"><button type="button" aria-pressed={row.id === selected?.id} onClick={() => { setSelectedId(row.id); setFeedback(undefined); }} className="text-left font-semibold hover:underline">{row.employeeName}<span className="block font-normal text-slate-600">{row.employeeCode}</span></button></td>
                     <td className="border-t border-slate-100 p-2.5">{row.siteCode}</td>
                     <td className="border-t border-slate-100 p-2.5"><AlcoholResult row={row} /></td>
-                    <td className="border-t border-slate-100 p-2.5">{dateFormat.format(new Date(row.testAt))}</td>
+                    <td className="border-t border-slate-100 p-2.5">{toDateTimeDMY(new Date(row.testAt))}</td>
                     <td className="border-t border-slate-100 p-2.5">{row.owner}</td>
                     <td className="border-t border-slate-100 p-2.5"><CaseStatus row={row} /></td>
                   </tr>
@@ -157,7 +157,7 @@ export default function OperationalActionCentre({ month, currentMonth, siteCodes
             <p className="text-xs text-slate-600">{selected.employeeCode} · {selected.siteCode} · TENKO #{selected.id}</p>
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
               <h3 className="font-semibold">TENKO evidence</h3>
-              <time dateTime={selected.testAt}>{dateFormat.format(new Date(selected.testAt))}</time>
+              <time dateTime={selected.testAt}>{toDateTimeDMY(new Date(selected.testAt))}</time>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <AlcoholResult row={selected} />
                 <span className="text-xs text-slate-600">Source state {selected.alcoholState}</span>
@@ -185,7 +185,7 @@ export default function OperationalActionCentre({ month, currentMonth, siteCodes
                   className="mt-2 max-h-[min(14rem,35dvh)] overflow-y-auto overscroll-contain rounded-md pr-2 [scrollbar-gutter:stable]">
                   <ol className="space-y-2">{selected.history.map((entry, index) => <li key={index}>
                     <p className="font-semibold">{actionStatusDetails(entry.status)?.label ?? entry.status} · {entry.owner}</p>
-                    <p className="text-slate-600">{entry.operator} · {dateFormat.format(new Date(entry.recordedAt))}</p>
+                    <p className="text-slate-600">{entry.operator} · {toDateTimeDMY(new Date(entry.recordedAt))}</p>
                     {entry.outcome && <p>{entry.outcome}</p>}
                     {entry.notes && <p className="whitespace-pre-wrap break-words">{entry.notes}</p>}
                   </li>)}</ol>

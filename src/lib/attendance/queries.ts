@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { parseBangkok, toDateStr, toTimeStr } from "@/lib/date";
+import { parseBangkok, toDateStr, toDateTimeDMY, toDateTimeDMYSec } from "@/lib/date";
 import { readAttendanceReport } from "@/lib/tenko/attendance-report";
 import { readIncentiveMonth } from "@/lib/incentive-import";
 import { sumIncentiveUnits, type IncentiveUnits } from "@/lib/incentives";
@@ -225,19 +225,19 @@ export async function getAttendanceOverview(month: AttendanceMonth, pull = false
           : "NO_DATA";
         return [date, {
           status,
-          lastCheckIn: day?.checkInAt ? toTimeStr(day.checkInAt) : null,
-          lastCheckOut: day?.checkOutAt ? toTimeStr(day.checkOutAt) : null,
+          lastCheckIn: day?.checkInAt ? toDateTimeDMY(day.checkInAt) : null,
+          lastCheckOut: day?.checkOutAt ? toDateTimeDMY(day.checkOutAt) : null,
           attendanceMinutes: getAttendanceMinutes(day),
           dtcTotalMinutes: day?.dtcTotalMinutes ?? null,
           endGapMinutes: day?.endGapMinutes ?? null,
-          dtcFirst: day?.gpsFirstStart ? toTimeStr(day.gpsFirstStart) : null,
-          dtcLast: day?.lastDtcEndAt ? toTimeStr(day.lastDtcEndAt) : null,
+          dtcFirst: day?.gpsFirstStart ? toDateTimeDMYSec(day.gpsFirstStart) : null,
+          dtcLast: day?.lastDtcEndAt ? toDateTimeDMYSec(day.lastDtcEndAt) : null,
           incentives: sumIncentiveUnits(incentivesByDate.get(date) ?? [], incentiveCoverageConfirmed),
           shift: day?.shift ?? resolveShiftStatus("UNKNOWN", confirmationByDate.get(date)),
           pattern: day?.dtcTendency ?? null,
           testsCount: day?.testsCount ?? 0,
-          rawFirst: day?.rawFirstAt ? toTimeStr(day.rawFirstAt) : null,
-          rawLast: day?.rawLastAt ? toTimeStr(day.rawLastAt) : null,
+          rawFirst: day?.rawFirstAt ? toDateTimeDMY(day.rawFirstAt) : null,
+          rawLast: day?.rawLastAt ? toDateTimeDMY(day.rawLastAt) : null,
           dtcSessionsCount: day?.dtcSessionsCount ?? 0,
           startGapMinutes: day?.startGapMinutes ?? null,
           missingPreTest: day?.missingPreTest ?? false,

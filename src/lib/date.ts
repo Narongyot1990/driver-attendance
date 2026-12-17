@@ -26,6 +26,7 @@ const partsFormatter = new Intl.DateTimeFormat("en-US", {
   day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
+  second: "2-digit",
   hour12: false,
 });
 
@@ -37,6 +38,7 @@ function bangkokParts(d: Date) {
     day: Number(parts.day),
     hour: parts.hour === "24" ? 0 : Number(parts.hour), // some engines emit "24:00" for midnight
     minute: Number(parts.minute),
+    second: Number(parts.second),
   };
 }
 
@@ -51,6 +53,25 @@ export function toDateStr(d: Date): string {
 export function toTimeStr(d: Date): string {
   const p = bangkokParts(d);
   return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
+}
+
+// "dd/mm/yyyy" for this instant, in Bangkok time — the shared business
+// rule for every displayed calendar date (never a locale-dependent
+// "17 Dec 2026" style, which reads ambiguously outside en-GB).
+export function toDateDMY(d: Date): string {
+  const p = bangkokParts(d);
+  return `${String(p.day).padStart(2, "0")}/${String(p.month).padStart(2, "0")}/${p.year}`;
+}
+
+// "dd/mm/yyyy HH:mm" for this instant, in Bangkok time.
+export function toDateTimeDMY(d: Date): string {
+  return `${toDateDMY(d)} ${toTimeStr(d)}`;
+}
+
+// "dd/mm/yyyy HH:mm:ss" — for sources (DTC) that report second precision.
+export function toDateTimeDMYSec(d: Date): string {
+  const p = bangkokParts(d);
+  return `${toDateTimeDMY(d)}:${String(p.second).padStart(2, "0")}`;
 }
 
 // The day-of-month, in Bangkok time (for matching an event to a calendar

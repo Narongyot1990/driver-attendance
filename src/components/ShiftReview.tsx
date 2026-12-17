@@ -3,6 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import { saveShiftConfirmation, type SavedShiftConfirmation } from "@/app/drivers/[id]/shift-actions";
 import { shiftLabels, shiftTypes } from "@/lib/attendance/shift";
+import { toDateTimeDMY } from "@/lib/date";
 
 export type ShiftReviewState = {
   inferred: "DAY" | "NIGHT" | "UNKNOWN";
@@ -12,7 +13,6 @@ export type ShiftReviewState = {
   history: { shift: "DAY" | "NIGHT" | "UNKNOWN"; reason: string; operator: string; recordedAt: string }[];
 };
 
-const historyDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok" });
 const field = "h-9 w-full rounded-md border border-gray-300 bg-white px-2.5 text-xs text-slate-900";
 
 // Collapsed by default per the Driver Details spec ("Place shift
@@ -93,7 +93,7 @@ export default function ShiftReview({ employeeId, date, state, onSaved }: {
               {state.history.toReversed().map((entry, i) => (
                 <li key={i} className="text-xs text-gray-700">
                   <span className="font-semibold text-gray-900">{shiftLabels[entry.shift]}</span> — {entry.reason}
-                  <span className="text-gray-500"> · {entry.operator}, {historyDate.format(new Date(entry.recordedAt))}</span>
+                  <span className="text-gray-500"> · {entry.operator}, {toDateTimeDMY(new Date(entry.recordedAt))}</span>
                 </li>
               ))}
             </ol>

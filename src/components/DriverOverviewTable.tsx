@@ -25,8 +25,8 @@ const shiftOptions = [{ code: "DAY", label: "Day" }, { code: "NIGHT", label: "Ni
 
 const colWidth: Record<string, string> = {
   driver: "w-[8.5rem]", site: "w-[3.75rem]", status: "w-[10.5rem]", shift: "w-[6.75rem]", pattern: "w-[5.5rem]",
-  tests: "w-[4.5rem]", rawfirst: "w-[5.5rem]", rawlast: "w-[5.5rem]", start: "w-[5.75rem]", end: "w-[5.75rem]",
-  attendance: "w-[6rem]", first: "w-[5.5rem]", last: "w-[5.5rem]", dtc: "w-[5rem]",
+  tests: "w-[4.5rem]", rawfirst: "w-[9rem]", rawlast: "w-[9rem]", start: "w-[9rem]", end: "w-[9rem]",
+  attendance: "w-[6rem]", first: "w-[10.5rem]", last: "w-[10.5rem]", dtc: "w-[5rem]",
   running: "w-[6rem]", driving: "w-[6rem]", sessions: "w-[4.5rem]",
   startGap: "w-[4.5rem]", endGap: "w-[4.25rem]",
   ot: "w-[4.75rem]", ns: "w-[8.25rem]", lh: "w-[5rem]", hw: "w-[6.5rem]", total: "w-[5rem]",
