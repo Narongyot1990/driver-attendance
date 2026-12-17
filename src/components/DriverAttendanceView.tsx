@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import AttendanceMonthPicker, { AttendanceMonthUnavailable } from "./AttendanceMonthPicker";
 import DriverCalendar from "./DriverCalendar";
 import NavigationLink from "./NavigationLink";
@@ -7,7 +8,7 @@ import PageLoading from "./PageLoading";
 import PullDataControl from "./PullDataControl";
 import { useQueryClient } from "@tanstack/react-query";
 import { useActivePageData } from "@/lib/page-data";
-import { driverAttendanceQuery } from "@/lib/driver-attendance-query";
+import { driverAttendanceQuery, prefetchAdjacentDriverMonths } from "@/lib/driver-attendance-query";
 
 function date(value: string | null) {
   return value === null ? null : new Date(value);
@@ -19,6 +20,11 @@ export default function DriverAttendanceView({ id, month, currentMonth, backHref
   const client = useQueryClient();
   const query = useActivePageData(driverAttendanceQuery(client, id, month));
   const data = query.data;
+
+  useEffect(() => {
+    if (data) prefetchAdjacentDriverMonths(client, id, month, currentMonth);
+  }, [client, id, month, currentMonth, data]);
+
   return (
     <main className="mx-auto flex w-full max-w-[92rem] flex-col gap-2.5 px-3 py-3 sm:px-4 lg:px-5 2xl:max-w-none 2xl:gap-3 2xl:px-7">
       <NavigationLink href={backHref} prefetch className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-blue-900">

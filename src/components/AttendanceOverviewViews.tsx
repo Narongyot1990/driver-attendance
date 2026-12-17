@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { AttendanceMonthUnavailable } from "./AttendanceMonthPicker";
 import DriverOverviewTable, { buttonClass } from "./DriverOverviewTable";
 import MonthlyDriverOverview from "./MonthlyDriverOverview";
-import { resolveAttendanceDate, resolveAttendanceMonth } from "@/lib/attendance/month";
+import { resolveAttendanceDate, resolveAttendanceMonth, shiftAttendanceMonth } from "@/lib/attendance/month";
 import type { AttendanceOverviewData, OverviewDriver } from "@/lib/attendance/queries";
 import type { JsonDates } from "@/lib/attendance/driver-view-data";
-import { usePageData } from "@/lib/page-data";
+import { pageDataQuery, usePageData } from "@/lib/page-data";
 import PullDataControl from "./PullDataControl";
 import PageLoading from "./PageLoading";
 
@@ -49,6 +51,18 @@ export default function AttendanceOverviewViews({ today }: { today: string }) {
   const query = usePageData<OverviewData>(["attendance", month.key], `/api/attendance-overview?month=${month.key}`, (data) => data.tenkoAvailable);
   const data = query.data;
   const sites = data?.sites ?? [];
+  const client = useQueryClient();
+
+  // Once the current month is showing, quietly warm the previous and
+  // next month too — switching months then reads from cache instead of
+  // starting a cold fetch.
+  useEffect(() => {
+    if (!data) return;
+    for (const target of [shiftAttendanceMonth(month.key, -1), shiftAttendanceMonth(month.key, 1)]) {
+      if (target > month.currentMonth || target === month.key) continue;
+      void client.prefetchQuery(pageDataQuery<OverviewData>(client, ["attendance", target], `/api/attendance-overview?month=${target}`));
+    }
+  }, [client, data, month.key, month.currentMonth]);
 
   const views = [
     { label: "Daily view", href: `/?date=${workDate}`, active: !monthly },

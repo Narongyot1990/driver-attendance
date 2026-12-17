@@ -1,7 +1,7 @@
 const DTC_API_BASE_URL = process.env.DTC_API_BASE_URL ?? "https://gps.dtc.co.th:8099";
 const DTC_API_TOKEN_KEY = process.env.DTC_API_TOKEN_KEY;
 
-async function dtcPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
+async function dtcPost<T>(path: string, body: Record<string, unknown>, timeout = 120_000): Promise<T> {
   if (!DTC_API_TOKEN_KEY) throw new Error("DTC_API_TOKEN_KEY is not set");
 
   const res = await fetch(`${DTC_API_BASE_URL}${path}`, {
@@ -13,7 +13,7 @@ async function dtcPost<T>(path: string, body: Record<string, unknown>): Promise<
     // Generous on purpose: the retry/backoff in sync/dtc.ts handles
     // genuine failures, this just avoids aborting calls that were about
     // to succeed.
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(timeout),
   });
 
   if (!res.ok) {
@@ -23,6 +23,19 @@ async function dtcPost<T>(path: string, body: Record<string, unknown>): Promise<
   const data = (await res.json()) as { error: boolean; message: string; data: T };
   if (data.error) throw new Error(`DTC ${path} returned an error: ${data.message}`);
   return data.data;
+}
+
+export function getVehicleSnapshot() {
+  return dtcPost<Record<string, unknown>[]>("/getRealtimeData", { gps_list: [] }, 45_000);
+}
+
+export function getDtcNoCardReport(gpsIds: string[], start: string, end: string) {
+  return dtcPost<Record<string, unknown>[]>("/getDLTReport", {
+    report_code: "04",
+    gps_list: gpsIds,
+    start_period: start,
+    end_period: end,
+  }, 45_000);
 }
 
 // Raw shape of one row from POST /getDriverTransactionReport — a single

@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useRef, useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { pageDataQuery } from "@/lib/page-data";
+import { todayBangkok } from "@/lib/date";
 
 const AppNavigationContext = createContext<{
   pending: boolean;
@@ -46,6 +48,16 @@ export default function AppNavigation({ sidebar, children }: { sidebar: ReactNod
   function navigateMenu(href: string) {
     if (window.location.pathname !== href) navigate(lastPageUrls.current.get(href) ?? href);
   }
+
+  // Warm both Attendance and the Operational Action Centre for the
+  // current month as soon as the app loads, not when the user clicks
+  // into them — the shared QueryClient (staleTime: Infinity) then has
+  // both ready, so switching between them from the sidebar is instant.
+  useEffect(() => {
+    const month = todayBangkok().slice(0, 7);
+    void queryClient.prefetchQuery(pageDataQuery(queryClient, ["attendance", month], `/api/attendance-overview?month=${month}`));
+    void queryClient.prefetchQuery(pageDataQuery(queryClient, ["operational-actions", month], `/api/operational-actions?month=${month}`));
+  }, [queryClient]);
 
   return (
     <QueryClientProvider client={queryClient}>

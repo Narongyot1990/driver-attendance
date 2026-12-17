@@ -1,6 +1,7 @@
 "use client";
 
 import { queryOptions, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import type { DltCase, Vehicle, VehicleReport } from "./vehicle-monitoring";
 
 const pullInterval = 15 * 60_000;
 
@@ -49,6 +50,17 @@ export function useMasterDataChanged() {
     await Promise.all(keys.map(async (queryKey) => {
       client.removeQueries({ queryKey, type: "inactive" });
       await client.invalidateQueries({ queryKey, type: "active" });
+    }));
+  };
+}
+
+export function useVehicleSiteSave() {
+  const client = useQueryClient();
+  return async (gpsId: string, site: string | null) => {
+    const response = await fetch("/api/vehicle-monitoring", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ gpsId, site }) });
+    if (!response.ok) throw new Error("Could not save CPO.");
+    client.setQueriesData<VehicleReport<Vehicle | DltCase>>({ queryKey: ["vehicle-monitoring"] }, (cached) => cached && ({
+      ...cached, rows: cached.rows.map((row) => row.gpsId === gpsId && (!("source" in row) || row.source !== "saved") ? { ...row, site } : row),
     }));
   };
 }

@@ -47,6 +47,94 @@ model Site {
   @@map("sites")
 }
 
+model VehicleSite {
+  gpsId    String @id @map("_id")
+  siteCode String
+
+  @@map("vehicle_sites")
+}
+
+// Shared DTC snapshots also coordinate pulls across application instances.
+model VehicleDataCache {
+  key         String    @id @map("_id")
+  rows        Json?
+  fetchedAt   DateTime?
+  nextPullAt  DateTime
+  pullFailed  Boolean   @default(false)
+
+  @@map("vehicle_data_cache")
+}
+
+type VehicleIncidentObservation {
+  state       String
+  telemetryAt DateTime
+  recordedAt  DateTime
+}
+
+type VehicleIncidentNote {
+  id         String
+  operator   String
+  action     String
+  notes      String
+  recordedAt DateTime
+}
+
+// Earlier live observations are retained separately from DLT follow-up cases.
+model VehicleMonitoringIncident {
+  id                String   @id @map("_id")
+  gpsId             String
+  name              String
+  registration      String
+  siteCode          String?
+  firstDetectedAt   DateTime
+  firstTelemetryAt  DateTime
+  lastNoCardAt      DateTime
+  lastObservationAt DateTime
+  lastState         String
+  closedAt          DateTime?
+  closureReason     String?
+  observations      VehicleIncidentObservation[]
+  notes             VehicleIncidentNote[]
+
+  @@index([closedAt])
+  @@index([firstDetectedAt])
+  @@map("vehicle_monitoring_incidents")
+}
+
+type VehicleDltEvidence {
+  gpsId         String
+  name          String
+  registration  String
+  start         String
+  end           String?
+  minutes       Float?
+  startLocation String
+  endLocation   String
+  siteCode      String?
+}
+
+type VehicleDltUpdate {
+  id         String
+  status     String
+  action     String
+  operator   String
+  notes      String
+  recordedAt DateTime
+}
+
+model VehicleDltAction {
+  id        String             @id @map("_id")
+  month     String
+  status    String
+  revision  Int
+  evidence  VehicleDltEvidence
+  updates   VehicleDltUpdate[]
+  updatedAt DateTime           @updatedAt
+
+  @@index([month])
+  @@map("vehicle_dlt_actions")
+}
+
 // Every DTC driver_card_id ever seen for a given national ID.
 // Cards get reissued (lost, damaged), so this is an append-only log;
 // the most recently seen row for a nationalId is the "current" card.
