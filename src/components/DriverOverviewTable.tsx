@@ -26,14 +26,14 @@ const shiftOptions = [{ code: "DAY", label: "Day" }, { code: "NIGHT", label: "Ni
 // Driver and CPO/Site stay frozen while the rest of the table scrolls
 // horizontally — the site column's offset matches the driver column's
 // fixed width below so it sits right after it, not on top of it.
-const frozenClass = ["sticky left-0 z-1", "sticky left-[8.5rem] z-1"];
+const frozenClass = ["sticky left-0 z-1", "sticky left-[11rem] z-1"];
 
 const colWidth: Record<string, string> = {
-  driver: "w-[8.5rem]", site: "w-[3.75rem]", status: "w-[10.5rem]", shift: "w-[6.75rem]", pattern: "w-[5.5rem]",
+  driver: "w-[11rem]", site: "w-[3.75rem]", status: "w-[10.5rem]", shift: "w-[6.75rem]", pattern: "w-[5.5rem]",
   tests: "w-[4.5rem]", rawfirst: "w-[9rem]", rawlast: "w-[9rem]", start: "w-[9rem]", end: "w-[9rem]",
   attendance: "w-[6rem]", first: "w-[10.5rem]", last: "w-[10.5rem]", dtc: "w-[5rem]",
-  running: "w-[6rem]", driving: "w-[6rem]", sessions: "w-[4.5rem]",
-  startGap: "w-[4.5rem]", endGap: "w-[4.25rem]",
+  running: "w-[8.5rem]", driving: "w-[8.5rem]", sessions: "w-[5.5rem]",
+  startGap: "w-[5rem]", endGap: "w-[5rem]",
   ot: "w-[4.75rem]", ns: "w-[8.25rem]", lh: "w-[5rem]", hw: "w-[6.5rem]", total: "w-[5rem]",
 };
 const colTitle: Record<string, string> = {
@@ -220,7 +220,7 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
           <thead className="sticky top-0 z-10 bg-[#f1f5fa]">
             <tr>
               {visible.map(([key, header], index) => (
-                <th key={key} scope="col" title={colTitle[key]} className={`border-b border-[#dce6f1] px-2.5 py-2.5 text-left text-[11px] leading-tight font-medium whitespace-nowrap text-[#405b78] ${frozenClass[index] ? `${frozenClass[index]} bg-[#f1f5fa]` : ""}`}>{header}</th>
+                <th key={key} scope="col" title={colTitle[key]} className={`overflow-hidden border-b border-[#dce6f1] px-2.5 py-2.5 text-left text-[11px] leading-tight font-medium text-ellipsis whitespace-nowrap text-[#405b78] ${frozenClass[index] ? `${frozenClass[index]} bg-[#f1f5fa]` : ""}`}>{header}</th>
               ))}
             </tr>
           </thead>
@@ -229,8 +229,8 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
               <tr key={driver.id} className="group h-14 hover:bg-[#f7faff]">
                 {visible.map(([key], index) => index === 0 ? (
                   <th key={key} scope="row" className={`${cellClass} ${frozenClass[0]} bg-white text-left font-normal group-hover:bg-[#f7faff]`}>
-                    <DriverDetailsLink id={driver.id} month={workDate.slice(0, 7)} date={workDate}
-                      className="line-clamp-2 text-xs leading-[13px] font-semibold wrap-anywhere text-[#1467b1] hover:underline">
+                    <DriverDetailsLink id={driver.id} month={workDate.slice(0, 7)} date={workDate} title={driver.name}
+                      className="block truncate text-xs leading-[13px] font-semibold text-[#1467b1] hover:underline">
                       {driver.name}
                     </DriverDetailsLink>
                     <div className="mt-0.5 text-[10px] leading-3 text-slate-500">{driver.id}</div>

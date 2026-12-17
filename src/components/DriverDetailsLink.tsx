@@ -7,8 +7,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { seedDriverAttendanceFromOverview } from "@/lib/driver-attendance-query";
 import { usePendingNavigation } from "./AppNavigation";
 
-export default function DriverDetailsLink({ id, month, date, monthly, className, children = "View" }: {
-  id: string; month: string; date?: string; monthly?: boolean; className?: string; children?: ReactNode;
+export default function DriverDetailsLink({ id, month, date, monthly, className, title, children = "View" }: {
+  id: string; month: string; date?: string; monthly?: boolean; className?: string; title?: string; children?: ReactNode;
 }) {
   const client = useQueryClient();
   const router = useRouter();
@@ -39,7 +39,7 @@ export default function DriverDetailsLink({ id, month, date, monthly, className,
   }
 
   return (
-    <Link href={href} prefetch={false} className={className}
+    <Link href={href} prefetch={false} className={className} title={title}
       onPointerEnter={schedulePrefetch} onPointerLeave={cancelPrefetch}
       onFocus={schedulePrefetch} onBlur={cancelPrefetch} onPointerDown={prefetch}
       onNavigate={(event) => {

@@ -22,8 +22,8 @@ const shiftField: Record<string, CountField> = { DAY: "dayShifts", NIGHT: "night
 const cell = "border-b border-[#e0e8f0] px-2.5 py-2 text-left align-middle";
 // Driver and CPO/Site stay frozen while the rest of the table scrolls
 // horizontally — the site column's offset matches the name column's
-// fixed width (w-36 = 9rem) below so it sits right after it.
-const frozenClass = ["sticky left-0 z-1", "sticky left-36 z-1"];
+// fixed width (w-44 = 11rem) below so it sits right after it.
+const frozenClass = ["sticky left-0 z-1", "sticky left-44 z-1"];
 const incentiveByCol = { ot: 0, ns: 1, lh: 2, hw: 3 } as const;
 
 // Numeric fields read straight off MonthlyOverviewDriver, keyed by our
@@ -200,7 +200,7 @@ export default function MonthlyDriverOverview({ drivers, sites, month, currentMo
       <div role="region" aria-label="Scrollable monthly driver table" tabIndex={0} className="max-h-[min(65dvh,38rem)] min-w-0 overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-[#1467b1] lg:min-h-0 lg:max-h-none lg:flex-1">
         <table className="w-full min-w-[131rem] table-fixed border-separate border-spacing-0 text-xs">
           <colgroup>
-            {visible.map(([key]) => <col key={key} className={key === "name" ? "w-36" : "w-[5.65rem]"} />)}
+            {visible.map(([key]) => <col key={key} className={key === "name" ? "w-44" : "w-[5.65rem]"} />)}
           </colgroup>
           <thead className="sticky top-0 z-10 bg-[#f1f5fa]">
             <tr>
@@ -212,8 +212,8 @@ export default function MonthlyDriverOverview({ drivers, sites, month, currentMo
               <tr key={driver.id} className="group h-12 hover:bg-[#f7faff]">
                 {visible.map(([key], index) => index === 0 ? (
                   <th key={key} scope="row" className={`${cell} ${frozenClass[0]} bg-white font-normal group-hover:bg-[#f7faff]`}>
-                    <DriverDetailsLink id={driver.id} month={month} monthly
-                      className="line-clamp-2 leading-tight font-semibold wrap-anywhere text-[#1467b1] hover:underline">
+                    <DriverDetailsLink id={driver.id} month={month} monthly title={driver.name}
+                      className="block truncate leading-tight font-semibold text-[#1467b1] hover:underline">
                       {driver.name}
                     </DriverDetailsLink>
                     <div className="mt-0.5 text-[10px] leading-3 text-slate-500">{driver.id}</div>
