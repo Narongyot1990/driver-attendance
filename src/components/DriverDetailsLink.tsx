@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { seedDriverAttendanceFromOverview } from "@/lib/driver-attendance-query";
 import { usePendingNavigation } from "./AppNavigation";
 
-export default function DriverDetailsLink({ id, month, date, monthly, className }: {
-  id: string; month: string; date?: string; monthly?: boolean; className?: string;
+export default function DriverDetailsLink({ id, month, date, monthly, className, children = "View" }: {
+  id: string; month: string; date?: string; monthly?: boolean; className?: string; children?: ReactNode;
 }) {
   const client = useQueryClient();
   const router = useRouter();
@@ -48,7 +48,7 @@ export default function DriverDetailsLink({ id, month, date, monthly, className 
         prefetch();
         navigate(href);
       }}>
-      View
+      {children}
     </Link>
   );
 }

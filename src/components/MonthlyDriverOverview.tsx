@@ -20,6 +20,10 @@ const shiftOptions = [
 const shiftField: Record<string, CountField> = { DAY: "dayShifts", NIGHT: "nightShifts", UNKNOWN: "unknownShifts" };
 
 const cell = "border-b border-[#e0e8f0] px-2.5 py-2 text-left align-middle";
+// Driver and CPO/Site stay frozen while the rest of the table scrolls
+// horizontally — the site column's offset matches the name column's
+// fixed width (w-36 = 9rem) below so it sits right after it.
+const frozenClass = ["sticky left-0 z-1", "sticky left-36 z-1"];
 const incentiveByCol = { ot: 0, ns: 1, lh: 2, hw: 3 } as const;
 
 // Numeric fields read straight off MonthlyOverviewDriver, keyed by our
@@ -197,34 +201,32 @@ export default function MonthlyDriverOverview({ drivers, sites, month, currentMo
         <table className="w-full min-w-[131rem] table-fixed border-separate border-spacing-0 text-xs">
           <colgroup>
             {visible.map(([key]) => <col key={key} className={key === "name" ? "w-36" : "w-[5.65rem]"} />)}
-            <col className="w-20" />
           </colgroup>
           <thead className="sticky top-0 z-10 bg-[#f1f5fa]">
             <tr>
-              {visible.map(([key, label], index) => sortableHeading(key, label, index === 0 ? "sticky left-0 z-1 bg-[#f1f5fa]" : ""))}
-              <th scope="col" className={`${cell} text-[11px] font-medium text-[#405b78]`}>Details</th>
+              {visible.map(([key, label], index) => sortableHeading(key, label, frozenClass[index] ? `${frozenClass[index]} bg-[#f1f5fa]` : ""))}
             </tr>
           </thead>
           <tbody>
             {rows.map((driver) => (
               <tr key={driver.id} className="group h-12 hover:bg-[#f7faff]">
                 {visible.map(([key], index) => index === 0 ? (
-                  <th key={key} scope="row" className={`${cell} sticky left-0 z-1 bg-white font-normal group-hover:bg-[#f7faff]`}>
-                    <div title={driver.name} className="line-clamp-2 leading-tight font-semibold wrap-anywhere text-slate-900">{driver.name}</div>
+                  <th key={key} scope="row" className={`${cell} ${frozenClass[0]} bg-white font-normal group-hover:bg-[#f7faff]`}>
+                    <DriverDetailsLink id={driver.id} month={month} monthly
+                      className="line-clamp-2 leading-tight font-semibold wrap-anywhere text-[#1467b1] hover:underline">
+                      {driver.name}
+                    </DriverDetailsLink>
                     <div className="mt-0.5 text-[10px] leading-3 text-slate-500">{driver.id}</div>
                   </th>
                 ) : key === "site" ? (
-                  <td key={key} className={cell}>{driver.site ?? "—"}</td>
+                  <td key={key} className={`${cell} ${frozenClass[1]} bg-white group-hover:bg-[#f7faff]`}>{driver.site ?? "—"}</td>
                 ) : (
                   <td key={key} className={`${cell} tabular-nums`}>{monthlyCellContent(key, driver)}</td>
                 ))}
-                <td className={cell}>
-                  <DriverDetailsLink id={driver.id} month={month} monthly className={`inline-flex items-center ${buttonClass}`} />
-                </td>
               </tr>
             ))}
             {!rows.length && (
-              <tr><td colSpan={visible.length + 1} className={cell}><div className="max-w-[calc(100vw-6rem)]">{notice ?? "No drivers match the selection."}</div></td></tr>
+              <tr><td colSpan={visible.length} className={cell}><div className="max-w-[calc(100vw-6rem)]">{notice ?? "No drivers match the selection."}</div></td></tr>
             )}
           </tbody>
         </table>
