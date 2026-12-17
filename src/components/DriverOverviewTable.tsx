@@ -220,7 +220,7 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
           <thead className="sticky top-0 z-10 bg-[#f1f5fa]">
             <tr>
               {visible.map(([key, header], index) => (
-                <th key={key} scope="col" title={colTitle[key]} className={`overflow-hidden border-b border-[#dce6f1] px-2.5 py-2.5 text-left text-[11px] leading-tight font-medium text-ellipsis whitespace-nowrap text-[#405b78] ${frozenClass[index] ? `${frozenClass[index]} bg-[#f1f5fa]` : ""}`}>{header}</th>
+                <th key={key} scope="col" title={colTitle[key]} className={`line-clamp-3 border-b border-[#dce6f1] px-2.5 py-2.5 text-left text-[11px] leading-tight font-medium text-[#405b78] ${frozenClass[index] ? `${frozenClass[index]} bg-[#f1f5fa]` : ""}`}>{header}</th>
               ))}
             </tr>
           </thead>

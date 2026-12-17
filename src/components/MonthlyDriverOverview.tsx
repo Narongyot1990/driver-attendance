@@ -143,8 +143,8 @@ export default function MonthlyDriverOverview({ drivers, sites, month, currentMo
       <th key={id} scope="col" aria-sort={active ? (sort.descending ? "descending" : "ascending") : undefined} className={`${cell} ${className}`}>
         <button type="button"
           onClick={() => setSort({ key: id, descending: active && !sort.descending })}
-          className="flex w-full items-center justify-between gap-1 text-left text-[11px] leading-tight font-medium text-[#405b78] hover:text-[#1467b1] focus-visible:outline-2 focus-visible:outline-[#1467b1]">
-          {label}
+          className="flex w-full items-start justify-between gap-1 text-left text-[11px] leading-tight font-medium text-[#405b78] hover:text-[#1467b1] focus-visible:outline-2 focus-visible:outline-[#1467b1]">
+          <span className="line-clamp-3">{label}</span>
           <span aria-hidden="true" className={active ? "text-[#1467b1]" : "text-slate-400"}>{active ? (sort.descending ? "↓" : "↑") : "↕"}</span>
         </button>
       </th>
