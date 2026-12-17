@@ -13,6 +13,7 @@ const icons = {
   sites: "M3 21h18M5 21V4h10v17m0-12h4v12M8 8h4m-4 4h4m-4 4h4",
   drivers: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm4-3.87a4 4 0 0 1 0 7.75",
   settings: "M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-5 2v4",
+  planner: "M8 2v4m8-4v4M3 10h18M5 6h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm2 8h2m4 0h2m-8 4h2m4 0h2",
 };
 
 function SidebarIcon({ name }: { name: keyof typeof icons }) {
@@ -68,6 +69,7 @@ export default function AppSidebar() {
               <SidebarLink href="/sites" label="Sites" icon="sites" active={pathname === "/sites"} labelClass={labelClass} onNavigate={closeMobile} />
               <SidebarLink href="/employees" label="Drivers" icon="drivers" active={pathname === "/employees"} labelClass={labelClass} onNavigate={closeMobile} />
               <SidebarLink href="/trucks" label="Vehicles" icon="vehicles" active={pathname === "/trucks"} labelClass={labelClass} onNavigate={closeMobile} />
+              <SidebarLink href="/shift-planner" label="Shift Planner" icon="planner" active={pathname === "/shift-planner"} labelClass={labelClass} onNavigate={closeMobile} />
             </div>
             <div className="mt-1.5 border-t border-slate-200 pt-2">
               <SidebarLink href="/settings" label="Settings" icon="settings" active={pathname === "/settings"} labelClass={labelClass} onNavigate={closeMobile} />

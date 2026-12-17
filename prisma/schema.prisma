@@ -330,6 +330,24 @@ model ShiftConfirmation {
   @@map("shift_confirmations")
 }
 
+// The forward-looking shift roster ("Shift Planner" master data): one
+// cell per employee per planned calendar date. Planning is explicitly
+// separate from the inferred/actual attendance pipeline above — a plan
+// entry never feeds attendance, shift inference or payroll; it is only
+// what Operations intends for that date.
+model ShiftPlanEntry {
+  id         String   @id @map("_id") // `${employeeId}_${date}`
+  employeeId String
+  date       String // "YYYY-MM-DD" planned calendar date
+  code       String // "DS" | "NS" | "OFF" | "AN" | "SL" | "PL" | ...
+  updatedBy  String?
+  updatedAt  DateTime @updatedAt
+
+  @@unique([employeeId, date])
+  @@index([date])
+  @@map("shift_plan_entries")
+}
+
 enum IncentivePaymentType {
   OT_OVER_12H
   NIGHT_SHIFT_ALLOWANCE
