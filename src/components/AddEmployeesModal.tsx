@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { addEmployeesAction } from "@/app/employees/actions";
 
 type Row = { nationalId: string; flsId: string; name: string; site: string };
@@ -11,8 +10,7 @@ function emptyRow(firstSite: string): Row {
   return { nationalId: "", flsId: "", name: "", site: firstSite };
 }
 
-export default function AddEmployeesModal({ sites }: { sites: Site[] }) {
-  const router = useRouter();
+export default function AddEmployeesModal({ sites, onChanged }: { sites: Site[]; onChanged: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rows, setRows] = useState<Row[]>(() => {
@@ -57,7 +55,7 @@ export default function AddEmployeesModal({ sites }: { sites: Site[] }) {
     setSaving(false);
     reset();
     setOpen(false);
-    router.refresh();
+    await onChanged();
   }
 
   function handleCancel() {

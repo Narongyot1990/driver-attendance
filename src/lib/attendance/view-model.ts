@@ -11,8 +11,11 @@ export type CalendarDay = {
   checkIn: Date | null;
   checkOut: Date | null;
   attendanceMinutes: number | null;
+  dtcTotalMinutes: number | null;
+  endGapMinutes: number | null;
   gpsFirst: Date | null;
   gpsLast: Date | null;
+  lastTenkoAt: Date | null;
 };
 export type DayDetail = {
   title: string;
@@ -62,8 +65,11 @@ export function buildMonthCalendar(
       checkIn: hasMatchedStart ? row.checkInAt : null,
       checkOut: row?.status === "COMPLETE" ? row.checkOutAt : null,
       attendanceMinutes: getAttendanceMinutes(row),
+      dtcTotalMinutes: row?.dtcTotalMinutes ?? null,
+      endGapMinutes: row?.endGapMinutes ?? null,
       gpsFirst: row?.gpsFirstStart ?? null,
-      gpsLast: row?.gpsLastEnd ?? null,
+      gpsLast: row?.lastDtcEndAt ?? null,
+      lastTenkoAt: row?.lastTenkoAt ?? null,
     });
   }
   return days;
@@ -94,7 +100,7 @@ export function buildDayDetail(
       start: s.startTime,
       end: s.endTime,
       source: "DTC_GPS" as const,
-      label: `Vehicle ${s.truckLicense ?? s.truckName} driven`,
+      label: `Vehicle ${s.truckLicense ?? s.truckName} card session`,
     })),
   ].sort((a, b) => +a.start - +b.start);
 

@@ -1,13 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { addSiteAction, updateSiteAction, removeSiteAction } from "@/app/sites/actions";
 
 type Site = { code: string; name: string };
 
-export default function SitesTable({ sites }: { sites: Site[] }) {
-  const router = useRouter();
+export default function SitesTable({ sites, onChanged }: { sites: Site[]; onChanged: () => Promise<void> }) {
   const [newCode, setNewCode] = useState("");
   const [newName, setNewName] = useState("");
   const [error, setError] = useState("");
@@ -26,17 +24,17 @@ export default function SitesTable({ sites }: { sites: Site[] }) {
     setNewCode("");
     setNewName("");
     setError("");
-    router.refresh();
+    await onChanged();
   }
 
   async function handleUpdate(code: string, name: string) {
     await updateSiteAction(code, name);
-    router.refresh();
+    await onChanged();
   }
 
   async function handleRemove(code: string) {
     await removeSiteAction(code);
-    router.refresh();
+    await onChanged();
   }
 
   return (

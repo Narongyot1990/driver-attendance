@@ -214,3 +214,45 @@ model OperationalAction {
 
   @@map("operational_actions")
 }
+
+enum IncentivePaymentType {
+  OT_OVER_12H
+  NIGHT_SHIFT_ALLOWANCE
+  LONG_HAUL
+  HOLIDAY_WORK
+}
+
+// The current publication of a workbook, or a historical site-level import.
+model IncentiveImport {
+  id               String           @id @map("_id")
+  sourceModifiedAt DateTime         @unique
+  payloadHash      String
+  workbookName     String?
+  siteCode         String?
+  coveredMonths    String[]
+  rowCount         Int
+  publishedAt      DateTime         @default(now())
+  entries          IncentiveEntry[]
+
+  @@map("incentive_imports")
+}
+
+model IncentiveEntry {
+  id                 String                @id @default(auto()) @map("_id") @db.ObjectId
+  importId           String
+  batch              IncentiveImport       @relation(fields: [importId], references: [id])
+  entryId            String
+  workDate           String
+  employeeId         String
+  paymentType        IncentivePaymentType
+  qty                Float
+  jobReason          String?
+  rateSatang         Int?
+  totalSatang        Int?
+  voided             Boolean
+  duplicateConfirmed Boolean
+
+  @@unique([importId, entryId])
+  @@index([importId, workDate, employeeId])
+  @@map("incentive_entries")
+}

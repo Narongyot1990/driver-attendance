@@ -1,0 +1,89 @@
+interface PaymentRow {
+  entryId: string;
+  workDate: string;
+  flsId: string;
+  paymentType: string;
+  qty: string;
+  jobReason: string;
+  unitRateThb: string;
+  totalPaymentThb: string;
+  voided: boolean;
+  duplicateConfirmed: boolean;
+}
+
+interface WorkbookSnapshot {
+  expectedRowCount: number;
+  rows: PaymentRow[];
+}
+
+function main(workbook: ExcelScript.Workbook, runId: string, initializeIds: boolean): WorkbookSnapshot {
+  const sheet = workbook.getWorksheet("Variable Payments");
+  if (!sheet || sheet.getTables().length !== 1) {
+    throw new Error("Expected one Excel Table in the Variable Payments worksheet.");
+  }
+
+  const table = sheet.getTables()[0];
+  const headers = table.getHeaderRowRange().getTexts()[0].map((header) => header.trim().replace(/\s+/g, " ").toLowerCase());
+  const col = (name: string, matchesHeader: (header: string) => boolean): number => {
+    for (let index = 0; index < headers.length; index++) {
+      if (matchesHeader(headers[index])) return index;
+    }
+    throw new Error("Missing Excel column " + name);
+  };
+  const id = col("Entry ID", (h) => h === "entry id");
+  const date = col("Date", (h) => h === "date" || h.endsWith("/ date"));
+  const fls = col("FLS ID", (h) => h.startsWith("fls id"));
+  const type = col("Payment Type", (h) => h.includes("payment type"));
+  const qty = col("Qty", (h) => h.startsWith("qty"));
+  const job = col("Job / Trip / Reason", (h) => h.includes("job") && h.includes("reason"));
+  const rate = col("Unit Rate", (h) => h.includes("unit rate"));
+  const total = col("Total Payment", (h) => h.includes("total payment"));
+  const voided = headers.indexOf("void");
+  const confirmed = headers.indexOf("duplicate confirmed");
+  const expectedRowCount = table.getRowCount();
+  if (!expectedRowCount) return { expectedRowCount, rows: [] };
+
+  const range = table.getRangeBetweenHeaderAndTotal();
+  const values = range.getValues();
+  const rows: PaymentRow[] = [];
+  let addedIds = false;
+  for (let i = 0; i < values.length; i++) {
+    const cells = values[i];
+    const value = (index: number) => index < 0 ? "" : String(cells[index]).trim();
+    let entryId = value(id);
+    if (!entryId && (value(date) || value(fls) || value(type) || value(job))) {
+      if (!initializeIds || !runId) throw new Error("Missing Entry ID on Excel table row " + (i + 1));
+      entryId = runId + "-" + (i + 1);
+      cells[id] = entryId;
+      addedIds = true;
+    }
+    rows.push({
+      entryId,
+      workDate: excelWorkDate(cells[date]),
+      flsId: value(fls),
+      paymentType: value(type),
+      qty: value(qty),
+      jobReason: value(job),
+      unitRateThb: value(rate),
+      totalPaymentThb: value(total),
+      voided: isChecked(value(voided)),
+      duplicateConfirmed: isChecked(value(confirmed)),
+    });
+  }
+  if (addedIds) table.getColumns()[id].getRangeBetweenHeaderAndTotal().setValues(values.map((row) => [row[id]]));
+  return { expectedRowCount, rows };
+}
+
+function isChecked(value: string): boolean {
+  return ["yes", "true", "1"].includes(value.toLowerCase());
+}
+
+function excelWorkDate(value: string | number | boolean): string {
+  if (typeof value === "number") return new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000).toISOString().slice(0, 10);
+  const text = String(value).trim();
+  if (!text || /^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const match = /^(\d{1,2})-([a-z]{3})-(\d{4})$/i.exec(text);
+  if (!match) return text;
+  const month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(match[2].toLowerCase()) + 1;
+  return month ? match[3] + "-" + String(month).padStart(2, "0") + "-" + match[1].padStart(2, "0") : text;
+}

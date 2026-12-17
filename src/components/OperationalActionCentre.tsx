@@ -38,14 +38,14 @@ function AlcoholResult({ row }: { row: OperationalActionRow }) {
     : <span>{row.alcoholState === 0 ? "Recorded" : "Flagged"} · {amount}</span>;
 }
 
-export default function OperationalActionCentre({ month, currentMonth, siteCodes, initialRows, tenkoUnavailable }: {
+export default function OperationalActionCentre({ month, currentMonth, siteCodes, rows, tenkoUnavailable, onSaved }: {
   month: string;
   currentMonth: string;
   siteCodes: string[];
-  initialRows: OperationalActionRow[];
+  rows: OperationalActionRow[];
   tenkoUnavailable: boolean;
+  onSaved: (action: OperationalActionRow) => Promise<void>;
 }) {
-  const [rows, setRows] = useState(initialRows);
   const [selectedId, setSelectedId] = useState("");
   const [site, setSite] = useState("");
   const [status, setStatus] = useState("");
@@ -80,7 +80,7 @@ export default function OperationalActionCentre({ month, currentMonth, siteCodes
         const result = await saveOperationalAction(data);
         if (result.action) {
           const saved = result.action;
-          setRows((current) => current.map((row) => row.id === saved.id ? saved : row));
+          await onSaved(saved);
           setSelectedId(saved.id);
           setFeedback({ text: `Action saved for TENKO record ${saved.id}.` });
         } else {

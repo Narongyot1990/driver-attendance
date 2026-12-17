@@ -1,26 +1,53 @@
 import { prisma } from "@/lib/prisma";
 import { parseBangkok, toDateStr, toTimeStr } from "@/lib/date";
-import { fetchAlcoholReport } from "@/lib/tenko/reports";
-import { computeAttendanceDay, getAttendanceMinutes, type AlcoholScan, type ComputedDay, type DrivingSession } from "./compute";
+import { readAttendanceReport } from "@/lib/tenko/attendance-report";
+import { readIncentiveMonth } from "@/lib/incentive-import";
+import { sumIncentiveUnits, type IncentiveUnits } from "@/lib/incentives";
+import { computeAttendanceDay, getAttendanceMinutes, getDtcEndGapMinutes, isValidDtcSession, type AlcoholScan, type ComputedDay, type DrivingSession } from "./compute";
 import type { AttendanceMonth } from "./month";
+import { buildDriverAttendanceView, type DriverAttendanceViewData } from "./driver-view-data";
 
-export type LiveAttendanceDay = ComputedDay & { date: string };
+export type LiveAttendanceDay = ComputedDay & {
+  date: string;
+  lastTenkoAt: Date | null;
+  lastDtcEndAt: Date | null;
+  endGapMinutes: number | null;
+};
 type EmployeeScan = AlcoholScan & { employeeCode: string };
 
-export type OverviewDriver = {
+type DriverIdentity = {
   id: string;
   name: string;
   site: string | null;
+};
+
+type OverviewDay = {
   status: "OK" | "ON_SHIFT" | "NEEDS_REVIEW" | "NO_DATA";
-  activityDate: string | null;
   lastCheckIn: string | null;
   lastCheckOut: string | null;
-  gpsFirst: string | null;
-  gpsLast: string | null;
   attendanceMinutes: number | null;
-  monthComplete: number;
-  monthReview: number;
-  monthAbsent: number;
+  dtcTotalMinutes: number | null;
+  endGapMinutes: number | null;
+  incentives: IncentiveUnits | null;
+};
+
+export type OverviewDriver = DriverIdentity & OverviewDay;
+
+export type MonthlyOverviewDriver = DriverIdentity & {
+  recordedDates: number | null;
+  tenkoDates: number | null;
+  dtcDates: number | null;
+  dtcOnlyDates: number | null;
+  statuses: ("ON_SHIFT" | "NEEDS_REVIEW")[];
+  incentives: IncentiveUnits | null;
+};
+
+export type AttendanceOverviewData = {
+  dailyDrivers: (DriverIdentity & { incentiveCoverageConfirmed: boolean; days: Record<string, OverviewDay> })[];
+  monthlyDrivers: MonthlyOverviewDriver[];
+  driverDetails: Record<string, DriverAttendanceViewData>;
+  tenkoAvailable: boolean;
+  loadedAt: number;
 };
 
 function groupBy<T>(items: T[], key: (item: T) => string) {
@@ -34,9 +61,9 @@ function groupBy<T>(items: T[], key: (item: T) => string) {
   return groups;
 }
 
-async function getLiveScans(month: AttendanceMonth): Promise<EmployeeScan[] | null> {
+async function getLiveScans(month: AttendanceMonth, pull: boolean): Promise<EmployeeScan[] | null> {
   try {
-    const report = await fetchAlcoholReport(month.startDate, month.endDate);
+    const report = await readAttendanceReport(month.startDate, month.endDate, pull);
     const unique = new Map(report.map((record) => [record.id, record]));
     return Array.from(unique.values(), (record) => {
       const checkinAt = parseBangkok(record.checkin_at);
@@ -54,77 +81,144 @@ async function getLiveScans(month: AttendanceMonth): Promise<EmployeeScan[] | nu
 
 const gpsFields = { driverPersonalCard: true, startTime: true, endTime: true, truckLicense: true, truckName: true } as const;
 
-function buildAttendanceDays(scans: AlcoholScan[], sessions: DrivingSession[], today: string): LiveAttendanceDay[] {
+function buildAttendanceDays(scans: AlcoholScan[], sessions: DrivingSession[], month: AttendanceMonth): LiveAttendanceDay[] {
   const scansByDay = groupBy(scans, (scan) => toDateStr(scan.checkinAt));
-  const sessionsByDay = groupBy(sessions, (session) => toDateStr(session.startTime));
+  const sessionsByDay = groupBy(sessions.filter((session) => session.startTime >= month.start), (session) => toDateStr(session.startTime));
+  const lastDtcEnds = new Map<string, Date>();
+  for (const session of sessions) {
+    if (!isValidDtcSession(session) || session.endTime < month.start || session.endTime >= month.end) continue;
+    const date = toDateStr(session.endTime);
+    const latest = lastDtcEnds.get(date);
+    if (!latest || session.endTime > latest) lastDtcEnds.set(date, session.endTime);
+  }
   const days = [...new Set([...scansByDay.keys(), ...sessionsByDay.keys()])].sort();
-  return days.map((date) => ({
-    date,
-    ...computeAttendanceDay(scansByDay.get(date) ?? [], sessionsByDay.get(date) ?? [], date === today),
-  }));
+  return days.map((date) => {
+    const dayScans = scansByDay.get(date) ?? [];
+    const lastTenkoAt = dayScans.reduce<Date | null>((latest, scan) =>
+      !latest || scan.checkinAt > latest ? scan.checkinAt : latest, null);
+    const lastDtcEndAt = lastDtcEnds.get(date) ?? null;
+    return {
+      date,
+      ...computeAttendanceDay(dayScans, sessionsByDay.get(date) ?? [], date === month.today),
+      lastTenkoAt,
+      lastDtcEndAt,
+      endGapMinutes: getDtcEndGapMinutes(lastTenkoAt, lastDtcEndAt),
+    };
+  });
 }
 
-export async function getOverviewDrivers(month: AttendanceMonth): Promise<OverviewDriver[] | null> {
-  const [employees, scans, sessions] = await Promise.all([
+function dtcMonthRange(month: AttendanceMonth) {
+  return {
+    OR: [
+      { startTime: { gte: month.start, lt: month.end } },
+      { startTime: { lt: month.start }, endTime: { gte: month.start, lt: month.end } },
+    ],
+  };
+}
+
+function getOverviewSources(month: AttendanceMonth, pull: boolean) {
+  return Promise.all([
     prisma.employee.findMany({
       where: { active: true },
       orderBy: { id: "asc" },
       select: { id: true, firstName: true, lastName: true, siteCode: true, nationalId: true },
     }),
-    getLiveScans(month),
+    getLiveScans(month, pull),
     prisma.gpsDriverSession.findMany({
-      where: { startTime: { gte: month.start, lt: month.end } },
+      where: dtcMonthRange(month),
       select: gpsFields,
     }),
   ]);
-  if (!scans) return null;
+}
 
-  const scansByEmployee = groupBy(scans, (scan) => scan.employeeCode);
+export async function getAttendanceOverview(month: AttendanceMonth, pull = false): Promise<AttendanceOverviewData> {
+  const [[employees, scans, sessions], incentiveReport] = await Promise.all([getOverviewSources(month, pull), readIncentiveMonth(month.key)]);
+  const incentivesByEmployee = groupBy(incentiveReport.rows, (row) => row.employeeId);
+  const scansByEmployee = groupBy(scans ?? [], (scan) => scan.employeeCode);
   const sessionsByPerson = groupBy(sessions, (session) => session.driverPersonalCard);
+  const dailyDrivers: AttendanceOverviewData["dailyDrivers"] = [];
+  const monthlyDrivers: MonthlyOverviewDriver[] = [];
+  const driverDetails: AttendanceOverviewData["driverDetails"] = {};
 
-  return employees.map((employee) => {
-    const days = buildAttendanceDays(
-      scansByEmployee.get(employee.id) ?? [],
-      sessionsByPerson.get(employee.nationalId ?? "") ?? [],
-      month.today,
-    );
-    const row = month.isCurrent ? days.find(({ date }) => date === month.today) : days.at(-1);
-    const status = row?.status === "COMPLETE" ? "OK"
-      : row?.status === "IN_PROGRESS" ? "ON_SHIFT"
-      : row?.status === "NEEDS_REVIEW" ? "NEEDS_REVIEW"
-      : "NO_DATA";
-    return {
+  for (const employee of employees) {
+    const incentiveCoverageConfirmed = incentiveReport.coverageForSite(employee.siteCode);
+    const incentiveEntries = incentivesByEmployee.get(employee.id) ?? [];
+    const incentivesByDate = groupBy(incentiveEntries, (row) => row.workDate);
+    const employeeScans = scansByEmployee.get(employee.id) ?? [];
+    const employeeSessions = sessionsByPerson.get(employee.nationalId ?? "") ?? [];
+    const identity = {
       id: employee.id,
       name: `${employee.firstName} ${employee.lastName}`.trim(),
       site: employee.siteCode,
-      status,
-      activityDate: row?.date ?? null,
-      lastCheckIn: row?.checkInAt ? toTimeStr(row.checkInAt) : null,
-      lastCheckOut: row?.checkOutAt ? toTimeStr(row.checkOutAt) : null,
-      gpsFirst: row?.gpsFirstStart ? toTimeStr(row.gpsFirstStart) : null,
-      gpsLast: row?.gpsLastEnd ? toTimeStr(row.gpsLastEnd) : null,
-      attendanceMinutes: getAttendanceMinutes(row),
-      monthComplete: days.filter((day) => day.status === "COMPLETE").length,
-      monthReview: days.filter((day) => day.status === "NEEDS_REVIEW").length,
-      // buildAttendanceDays only ever produces a row for a date that has
-      // at least one scan or GPS session, so it never emits "ABSENT"
-      // itself — a day with no row at all (and not still upcoming) is
-      // the actual "no data" day.
-      monthAbsent: Number(month.endDate.slice(-2)) - days.length,
     };
-  });
+    const tenkoDates = new Set(employeeScans.map((scan) => toDateStr(scan.checkinAt)));
+    const dtcDates = new Set(employeeSessions.filter((session) => session.startTime >= month.start).map((session) => toDateStr(session.startTime)));
+    const recordedDates = new Set([...tenkoDates, ...dtcDates]);
+    const statuses: MonthlyOverviewDriver["statuses"] = [];
+    const days = buildAttendanceDays(employeeScans, employeeSessions, month);
+    driverDetails[employee.id] = buildDriverAttendanceView(month, employee, {
+      attendanceDays: scans ? days : [],
+      alcoholTests: employeeScans,
+      gpsSessions: employeeSessions.filter((session) => session.startTime >= month.start),
+      incentiveReport: { rows: incentiveEntries, coverageConfirmed: incentiveCoverageConfirmed },
+      tenkoAvailable: scans !== null,
+    });
+    if (scans) {
+      if (days.some((day) => day.status === "IN_PROGRESS")) statuses.push("ON_SHIFT");
+      if (days.some((day) => day.status === "NEEDS_REVIEW")) statuses.push("NEEDS_REVIEW");
+    }
+    const dayByDate = new Map(days.map((day) => [day.date, day]));
+    const dates = new Set([...dayByDate.keys(), ...incentivesByDate.keys()]);
+    dailyDrivers.push({
+      ...identity,
+      incentiveCoverageConfirmed,
+      days: Object.fromEntries([...dates].map((date) => {
+        const day = dayByDate.get(date);
+        const status: OverviewDay["status"] = !scans ? "NO_DATA"
+          : day?.status === "COMPLETE" ? "OK"
+          : day?.status === "IN_PROGRESS" ? "ON_SHIFT"
+          : day?.status === "NEEDS_REVIEW" ? "NEEDS_REVIEW"
+          : "NO_DATA";
+        return [date, {
+          status,
+          lastCheckIn: day?.checkInAt ? toTimeStr(day.checkInAt) : null,
+          lastCheckOut: day?.checkOutAt ? toTimeStr(day.checkOutAt) : null,
+          attendanceMinutes: getAttendanceMinutes(day),
+          dtcTotalMinutes: day?.dtcTotalMinutes ?? null,
+          endGapMinutes: day?.endGapMinutes ?? null,
+          incentives: sumIncentiveUnits(incentivesByDate.get(date) ?? [], incentiveCoverageConfirmed),
+        }];
+      })),
+    });
+    monthlyDrivers.push({
+      ...identity,
+      recordedDates: recordedDates.size || null,
+      tenkoDates: tenkoDates.size || null,
+      dtcDates: dtcDates.size || null,
+      dtcOnlyDates: scans?.length && dtcDates.size ? [...dtcDates].filter((date) => !tenkoDates.has(date)).length : null,
+      statuses,
+      incentives: sumIncentiveUnits(incentiveEntries, incentiveCoverageConfirmed),
+    });
+  }
+
+  return { dailyDrivers, monthlyDrivers, driverDetails, tenkoAvailable: scans !== null, loadedAt: Date.now() };
 }
 
-export async function getDriverMonthAttendance(employeeId: string, nationalId: string | null, month: AttendanceMonth) {
-  const [scans, gpsSessions] = await Promise.all([
-    getLiveScans(month),
+export async function getDriverMonthAttendance(employeeId: string, nationalId: string | null, month: AttendanceMonth, siteCode: string | null, pull = false) {
+  const [scans, gpsSessions, incentiveReport] = await Promise.all([
+    getLiveScans(month, pull),
     nationalId ? prisma.gpsDriverSession.findMany({
-      where: { driverPersonalCard: nationalId, startTime: { gte: month.start, lt: month.end } },
+      where: { driverPersonalCard: nationalId, ...dtcMonthRange(month) },
       select: gpsFields,
     }) : [],
+    readIncentiveMonth(month.key, employeeId),
   ]);
-  if (!scans) return null;
-  const alcoholTests = scans.filter((scan) => scan.employeeCode === employeeId);
-  const attendanceDays = buildAttendanceDays(alcoholTests, gpsSessions, month.today);
-  return { attendanceDays, alcoholTests, gpsSessions };
+  const alcoholTests = (scans ?? []).filter((scan) => scan.employeeCode === employeeId);
+  const attendanceDays = scans ? buildAttendanceDays(alcoholTests, gpsSessions, month) : [];
+  return {
+    attendanceDays, alcoholTests,
+    gpsSessions: gpsSessions.filter((session) => session.startTime >= month.start),
+    incentiveReport: { rows: incentiveReport.rows, coverageConfirmed: incentiveReport.coverageForSite(siteCode) },
+    tenkoAvailable: scans !== null,
+  };
 }

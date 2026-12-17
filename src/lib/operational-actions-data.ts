@@ -2,6 +2,7 @@ import type { OperationalAction } from "@prisma/client";
 import { bangkokMidnight, parseBangkok, toDateStr, todayBangkok } from "@/lib/date";
 import { prisma } from "@/lib/prisma";
 import { fetchAlcoholReport } from "@/lib/tenko/reports";
+import { readAttendanceReport } from "@/lib/tenko/attendance-report";
 import { actionOwners, type OperationalActionRow } from "./operational-actions";
 
 export function validActionDate(date: string) {
@@ -20,8 +21,10 @@ export function displaySavedAction(action: OperationalAction): OperationalAction
   };
 }
 
-export async function readTenkoActionRows(startDate: string, endDate = startDate, recordId?: string): Promise<OperationalActionRow[]> {
-  const report = await fetchAlcoholReport(startDate, endDate);
+export async function readTenkoActionRows(startDate: string, endDate = startDate, recordId?: string, pull = false): Promise<OperationalActionRow[]> {
+  const report = recordId
+    ? await fetchAlcoholReport(startDate, endDate)
+    : await readAttendanceReport(startDate, endDate, pull);
   const records = new Map(report
     .filter((record) => Number.isSafeInteger(record.id) && typeof record.employee_code === "string")
     .map((record) => [String(record.id), record]));

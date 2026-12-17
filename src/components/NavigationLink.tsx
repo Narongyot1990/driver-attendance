@@ -1,19 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useTransition, type ReactNode } from "react";
-
-export function usePendingNavigation() {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-
-  function navigate(href: string) {
-    if (!pending) startTransition(() => router.push(href));
-  }
-
-  return { pending, navigate };
-}
+import type { ReactNode } from "react";
+import { usePendingNavigation } from "./AppNavigation";
 
 export function NavigationLabel({ pending, children }: { pending: boolean; children: ReactNode }) {
   return (
@@ -24,26 +13,26 @@ export function NavigationLabel({ pending, children }: { pending: boolean; child
   );
 }
 
-export default function NavigationLink({ href, children, className }: {
+export default function NavigationLink({ href, children, className, refresh = false, prefetch = false }: {
   href: string;
   children: ReactNode;
   className?: string;
+  refresh?: boolean;
+  prefetch?: boolean;
 }) {
-  const { pending, navigate } = usePendingNavigation();
+  const { navigate } = usePendingNavigation();
 
   return (
     <Link
       href={href}
-      prefetch={false}
-      aria-busy={pending || undefined}
-      aria-disabled={pending || undefined}
+      prefetch={prefetch}
       onNavigate={(event) => {
         event.preventDefault();
-        navigate(href);
+        navigate(href, refresh);
       }}
-      className={`${className ?? ""} aria-busy:cursor-progress aria-busy:opacity-70`}
+      className={className}
     >
-      <NavigationLabel pending={pending}>{children}</NavigationLabel>
+      {children}
     </Link>
   );
 }

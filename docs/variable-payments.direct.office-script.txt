@@ -1,0 +1,127 @@
+interface PaymentRow {
+  workDate: string;
+  flsId: string;
+  paymentType: string;
+  qty: string;
+  jobReason: string;
+  unitRateThb: string;
+  totalPaymentThb: string;
+  voided: boolean;
+  duplicateConfirmed: boolean;
+}
+
+interface ImportResult {
+  ok: boolean;
+  replaced?: boolean;
+  noteRows?: number;
+  rows?: number;
+  siteCode?: string;
+  importedMonths?: string[];
+  possibleDuplicateRows?: number[];
+  unmatchedFlsIds?: string[];
+  unmatchedRowCount?: number;
+  error?: string;
+  issues?: { row?: number; entryId?: string; reason: string }[];
+}
+
+async function main(workbook: ExcelScript.Workbook): Promise<void> {
+  const endpoint = "https://driver-attendance-one.vercel.app/api/incentives/import";
+  const token = "__INCENTIVE_IMPORT_TOKEN__";
+  const sheet = workbook.getWorksheet("Variable Payments");
+  if (!sheet || sheet.getTables().length !== 1) {
+    throw new Error("Expected one Excel Table on the Variable Payments worksheet.");
+  }
+  const table = sheet.getTables()[0];
+
+  const headers = table.getHeaderRowRange().getTexts()[0]
+    .map((header) => header.trim().replace(/\s+/g, " ").toLowerCase());
+  function column(name: string, accepts: (header: string) => boolean): number {
+    for (let i = 0; i < headers.length; i++) {
+      if (accepts(headers[i])) return i;
+    }
+    throw new Error("Missing Excel column " + name);
+  }
+
+  const date = column("Date", (h) => h === "date" || h.endsWith("/ date"));
+  const fls = column("FLS ID", (h) => h.startsWith("fls id"));
+  const type = column("Payment Type", (h) => h.includes("payment type"));
+  const qty = column("Qty", (h) => h.startsWith("qty"));
+  const job = column("Job / Trip / Reason", (h) => h.includes("job") && h.includes("reason"));
+  const rate = column("Unit Rate", (h) => h.includes("unit rate"));
+  const total = column("Total Payment", (h) => h.includes("total payment"));
+  const voided = headers.indexOf("void");
+  const confirmed = headers.indexOf("duplicate confirmed");
+
+  const expectedRowCount = table.getRowCount();
+  if (expectedRowCount === 0) throw new Error("The Variable Payments table has no rows.");
+  const values = table.getRangeBetweenHeaderAndTotal().getValues();
+  const rows: PaymentRow[] = [];
+  for (const cells of values) {
+    const value = (index: number): string => String(cells[index] ?? "").trim();
+    rows.push({
+      workDate: excelWorkDate(cells[date]),
+      flsId: value(fls),
+      paymentType: value(type),
+      qty: value(qty),
+      jobReason: value(job),
+      unitRateThb: value(rate),
+      totalPaymentThb: value(total),
+      voided: isChecked(value(voided)),
+      duplicateConfirmed: isChecked(value(confirmed))
+    });
+  }
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + token,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      // The existing workbook import format resolves the Site and months on the server.
+      format: "excel-vba",
+      workbookName: workbook.getName(),
+      expectedRowCount,
+      rows
+    })
+  });
+  const result: ImportResult = await response.json();
+
+  if (!response.ok || !result.ok) {
+    const issues = result.issues ?? [];
+    const details = issues.slice(0, 10)
+      .map((issue) => "Row/ID " + (issue.row ?? issue.entryId ?? "?") + " — " + issue.reason)
+      .join("\n");
+    const suffix = issues.length > 10 ? "\nAdditional errors: " + (issues.length - 10) : "";
+    throw new Error("HTTP " + response.status + " — " + (result.error ?? "Import failed.") + (details ? "\n" + details : "") + suffix);
+  }
+
+  console.log("Saved " + (result.rows ?? 0) + " Variable Payments entries for " + result.siteCode +
+    (result.replaced ? ". Replaced the previous version of this workbook." : "."));
+  if (result.noteRows) console.log("Skipped " + result.noteRows + " non-payment rows.");
+  const months = result.importedMonths ?? [];
+  if (months.length) console.log("Work months: " + months.join(", ") + ".");
+  const unmatched = result.unmatchedFlsIds ?? [];
+  if (unmatched.length) {
+    console.log("Rows pending a match in the employee register (" + result.unmatchedRowCount + "): " + unmatched.join(", ") + ".");
+  }
+  const duplicates = result.possibleDuplicateRows ?? [];
+  if (duplicates.length) console.log("Possible duplicate entries at table rows " + duplicates.join(", ") + ".");
+}
+
+function isChecked(value: string): boolean {
+  return ["yes", "true", "1"].includes(value.toLowerCase());
+}
+
+function excelWorkDate(value: string | number | boolean): string {
+  if (typeof value === "number") {
+    return new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000).toISOString().slice(0, 10);
+  }
+  const text = String(value).trim();
+  if (!text || /^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const match = /^(\d{1,2})-([a-z]{3})-(\d{4})$/i.exec(text);
+  if (!match) return text;
+  const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  const month = months.indexOf(match[2].toLowerCase()) + 1;
+  return month ? match[3] + "-" + String(month).padStart(2, "0") + "-" + match[1].padStart(2, "0") : text;
+}

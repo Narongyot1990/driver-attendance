@@ -1,21 +1,19 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { updateEmployeeAction, removeEmployeeAction, type EmployeeRow } from "@/app/employees/actions";
 
 type Site = { code: string; name: string };
 
-export default function EmployeesTable({ employees, sites }: { employees: EmployeeRow[]; sites: Site[] }) {
-  const router = useRouter();
+export default function EmployeesTable({ employees, sites, onChanged }: { employees: EmployeeRow[]; sites: Site[]; onChanged: () => Promise<void> }) {
 
   async function handleUpdate(id: string, patch: Parameters<typeof updateEmployeeAction>[1]) {
     await updateEmployeeAction(id, patch);
-    router.refresh();
+    await onChanged();
   }
 
   async function handleRemove(id: string) {
     await removeEmployeeAction(id);
-    router.refresh();
+    await onChanged();
   }
 
   return (

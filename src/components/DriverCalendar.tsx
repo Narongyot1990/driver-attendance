@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import type { CalendarDay, DayDetail, DayStatus, EventSource } from "@/lib/attendance/view-model";
+import { formatDuration, formatEndGap } from "@/lib/attendance/duration";
+import { formatIncentiveUnits, getIncentiveUnits, incentiveTypes, type IncentiveUnits } from "@/lib/incentives";
 import { toDateStr, toTimeStr } from "@/lib/date";
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -18,7 +20,7 @@ const dayStyles: Record<DayStatus, { label: string; mark: string; tone: string }
 };
 const calendarLegend = ["COMPLETE", "IN_PROGRESS", "NEEDS_REVIEW", "ABSENT"] as const;
 const views = [{ id: "calendar", label: "Calendar view" }, { id: "list", label: "List view" }] as const;
-const summaryLabels = ["Date", "Status", "TENKO Start", "TENKO End", "Attendance Duration", "DTC First", "DTC Last"];
+const summaryLabels = ["Date", "Status", "TENKO Start", "TENKO End", "Attendance Duration", "DTC First", "DTC Last", "DTC Total", "End Gap", ...incentiveTypes.map(({ label }) => label)];
 
 const flagTone = {
   info: "border-blue-200 bg-blue-50 text-blue-900",
@@ -32,13 +34,14 @@ const sourceStyle = {
   DTC_GPS: "bg-indigo-100 text-indigo-800",
 };
 
-export default function DriverCalendar({ monthLabel, days, leadingBlanks, detailsByDate, defaultSelected, todayDate }: {
+export default function DriverCalendar({ monthLabel, days, leadingBlanks, detailsByDate, defaultSelected, todayDate, incentivesByDate }: {
   monthLabel: string;
   days: CalendarDay[];
   leadingBlanks: number;
   detailsByDate: Record<number, DayDetail>;
   defaultSelected: number;
   todayDate?: number;
+  incentivesByDate: Record<number, IncentiveUnits | null>;
 }) {
   const [selectedDate, setSelectedDate] = useState(defaultSelected);
   const [view, setView] = useState<"calendar" | "list">("calendar");
@@ -157,6 +160,15 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
                       <td className="px-2.5 py-2.5 whitespace-nowrap tabular-nums">{formatDuration(date.attendanceMinutes)}</td>
                       <td className="px-2.5 py-2.5 tabular-nums">{date.gpsFirst ? toTimeStr(date.gpsFirst) : "—"}</td>
                       <td className="px-2.5 py-2.5 tabular-nums">{date.gpsLast ? toTimeStr(date.gpsLast) : "—"}</td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap tabular-nums">{formatDuration(date.dtcTotalMinutes)}</td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap tabular-nums">
+                        {formatEndGap(date.endGapMinutes)}
+                      </td>
+                      {incentiveTypes.map(({ key }) => (
+                        <td key={key} className="px-2.5 py-2.5 tabular-nums">
+                          {formatIncentiveUnits(getIncentiveUnits(incentivesByDate[date.date] ?? null, key))}
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
@@ -181,7 +193,19 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
               <TimelineTime label="Attendance Duration" value={null} fallback={formatDuration(day.attendanceMinutes)} />
               <TimelineTime label="DTC First" source="DTC_GPS" value={day.gpsFirst} />
               <TimelineTime label="DTC Last" source="DTC_GPS" value={day.gpsLast} />
+              <TimelineTime label="DTC Total" value={null} fallback={formatDuration(day.dtcTotalMinutes)} />
+              <TimelineTime label="Last TENKO test" source="TENKO" value={day.lastTenkoAt} />
+              <TimelineTime label="End Gap" value={null} fallback={formatEndGap(day.endGapMinutes)} />
             </dl>
+            <div className="mt-3">
+              <h3 className="text-xs font-semibold text-gray-700">Reported incentive units</h3>
+              <dl className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {incentiveTypes.map(({ key, label }) => (
+                  <TimelineTime key={key} label={label} value={null}
+                    fallback={formatIncentiveUnits(getIncentiveUnits(incentivesByDate[selectedDate] ?? null, key))} />
+                ))}
+              </dl>
+            </div>
           </div>
           <div key={selectedDate} className="p-3 sm:p-4 lg:max-h-[min(27rem,55dvh)] lg:overflow-y-auto">
             {detail.flag && (
@@ -231,10 +255,6 @@ function SummaryStat({ status, count }: { status: typeof calendarLegend[number];
 function DayBadge({ status }: { status: DayStatus }) {
   const { label, tone } = dayStyles[status];
   return <span className={`inline-block rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${tone}`}>{label}</span>;
-}
-
-function formatDuration(minutes: number | null) {
-  return minutes === null ? "—" : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
 
 function EventTime({ start, end }: { start: Date; end?: Date }) {
