@@ -59,6 +59,13 @@ export function bangkokDayOfMonth(d: Date): number {
   return bangkokParts(d).day;
 }
 
+// The hour of day (0-23), in Bangkok time — for classifying a timestamp
+// by time-of-day (e.g. shift-type inference) without the server's own TZ
+// leaking in.
+export function bangkokHour(d: Date): number {
+  return bangkokParts(d).hour;
+}
+
 // [start, end) UTC instants covering one Bangkok calendar day.
 export function bangkokDayRange(dateStr: string): { start: Date; end: Date } {
   const start = bangkokMidnight(dateStr);

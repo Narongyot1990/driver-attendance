@@ -215,6 +215,33 @@ model OperationalAction {
   @@map("operational_actions")
 }
 
+// Manual Day/Night/Unknown correction, keyed by employee + inferred work
+// date. The system's own inference is never overwritten — only the
+// effective (currently displayed) label, plus an append-only history of
+// who changed it, when and why. Per the Shift Detection Logic spec: a
+// label change alone must never move timestamps, the work date, session
+// boundaries, or recalculate attendance/OT.
+type ShiftConfirmationUpdate {
+  shift      String // "DAY" | "NIGHT" | "UNKNOWN"
+  reason     String
+  operator   String
+  recordedAt DateTime
+}
+
+model ShiftConfirmation {
+  id             String                    @id @map("_id") // `${employeeId}_${date}`
+  employeeId     String
+  date           String // "YYYY-MM-DD" inferred work (start) date
+  inferredShift  String // system inference snapshot at first save — never overwritten
+  effectiveShift String // "DAY" | "NIGHT" | "UNKNOWN" — latest confirmed/corrected label
+  revision       Int                       @default(0)
+  history        ShiftConfirmationUpdate[]
+  updatedAt      DateTime                  @updatedAt
+
+  @@unique([employeeId, date])
+  @@map("shift_confirmations")
+}
+
 enum IncentivePaymentType {
   OT_OVER_12H
   NIGHT_SHIFT_ALLOWANCE

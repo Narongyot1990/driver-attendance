@@ -7,7 +7,7 @@ import { shiftAttendanceMonth } from "@/lib/attendance/month";
 import { formatIncentiveUnits, getIncentiveUnits, incentiveTypes, type IncentiveType } from "@/lib/incentives";
 import type { MonthlyOverviewDriver } from "@/lib/attendance/queries";
 
-type CountField = "recordedDates" | "tenkoDates" | "dtcDates" | "dtcOnlyDates";
+type CountField = "recordedDates" | "tenkoDates" | "dtcDates" | "dtcOnlyDates" | "dayShifts" | "nightShifts" | "unknownShifts";
 type Metric = { id: string; label: string; field?: CountField; incentive?: IncentiveType; summary?: string; groupStart?: boolean };
 
 const metrics: Metric[] = [
@@ -16,9 +16,9 @@ const metrics: Metric[] = [
   { id: "tenkoDates", label: "Tenko recorded dates", field: "tenkoDates", summary: "Tenko recorded dates" },
   { id: "dtcDates", label: "DTC recorded dates", field: "dtcDates", summary: "DTC recorded dates" },
   { id: "dtcOnlyDates", label: "DTC only", field: "dtcOnlyDates" },
-  { id: "dayShifts", label: "Day shifts" },
-  { id: "nightShifts", label: "Night shifts" },
-  { id: "unknownShifts", label: "Unknown shifts" },
+  { id: "dayShifts", label: "Day shifts", field: "dayShifts" },
+  { id: "nightShifts", label: "Night shifts", field: "nightShifts" },
+  { id: "unknownShifts", label: "Unknown shifts", field: "unknownShifts" },
   { id: "missingPre", label: "Missing pre-test", summary: "Missing pre-test", groupStart: true },
   { id: "missingPost", label: "Missing post-test" },
   { id: "tenkoWithoutDtc", label: "Tenko / no DTC", summary: "Tenko / no DTC" },
@@ -36,7 +36,12 @@ const metrics: Metric[] = [
 const summaryOrder = ["completeBoth", "tenkoDates", "dtcDates", "missingPre", "tenkoWithoutDtc", "openActions", "ot", "ns", "longHaul", "holiday"];
 const summaryMetrics = summaryOrder.map((id) => metrics.find((metric) => metric.id === id)!);
 const pendingOptions = (labels: string[]) => labels.map((label) => ({ code: label, label, disabled: true }));
-const shiftOptions = pendingOptions(["Day", "Night", "Unknown"]);
+const shiftOptions = [
+  { code: "DAY", label: "Day" },
+  { code: "NIGHT", label: "Night" },
+  { code: "UNKNOWN", label: "Unknown" },
+];
+const shiftField: Record<string, CountField> = { DAY: "dayShifts", NIGHT: "nightShifts", UNKNOWN: "unknownShifts" };
 
 const cell = "border-b border-[#e0e8f0] px-2.5 py-2 text-left align-middle";
 const groupStart = "border-l border-l-[#e0e8f0]";
@@ -57,6 +62,7 @@ export default function MonthlyDriverOverview({ drivers, sites, month, currentMo
 }) {
   const { selectedSites, setSelectedSites, search, setSearch } = useOverviewFilterContext();
   const [statuses, setStatuses] = useState<string[]>([]);
+  const [shifts, setShifts] = useState<string[]>([]);
   const [payments, setPayments] = useState<string[]>([]);
   const [sort, setSort] = useState<{ key: string; descending: boolean }>({ key: "driver", descending: false });
   const previousMonth = shiftAttendanceMonth(month, -1);
@@ -66,9 +72,11 @@ export default function MonthlyDriverOverview({ drivers, sites, month, currentMo
     { code: "COMPLETE", label: "Complete Records", disabled: true },
     { code: "ON_SHIFT", label: "Open Session", disabled: !tenkoAvailable },
     { code: "NEEDS_REVIEW", label: "Needs Review", disabled: !tenkoAvailable },
-    ...pendingOptions(["No Recorded Activity", "Outside Monitoring Scope"]),
+    ...pendingOptions(["No Recorded Activity"]),
+    { code: "OUTSIDE_SCOPE", label: "Outside Monitoring Scope", disabled: !tenkoAvailable },
   ];
   const activeStatuses = statuses.filter((status) => statusOptions.some((option) => option.code === status && !option.disabled));
+  const activeShifts = tenkoAvailable ? shifts : [];
   const paymentsAvailable = drivers.some((driver) => driver.incentives !== null);
   const paymentOptions = incentiveTypes.map(({ key, label }) => ({ code: key, label, disabled: !paymentsAvailable }));
 
@@ -76,6 +84,7 @@ export default function MonthlyDriverOverview({ drivers, sites, month, currentMo
     (!selectedSites.length || (driver.site !== null && selectedSites.includes(driver.site))) &&
     (!query || `${driver.name} ${driver.id}`.toLowerCase().includes(query)) &&
     (!activeStatuses.length || driver.statuses.some((status) => activeStatuses.includes(status))) &&
+    (!activeShifts.length || activeShifts.some((shift) => (driver[shiftField[shift]] ?? 0) > 0)) &&
     (!paymentsAvailable || !payments.length || incentiveTypes.some(({ key }) => payments.includes(key) && (getIncentiveUnits(driver.incentives, key) ?? 0) > 0)),
   );
 
@@ -105,6 +114,7 @@ export default function MonthlyDriverOverview({ drivers, sites, month, currentMo
     setSelectedSites([]);
     setSearch("");
     setStatuses([]);
+    setShifts([]);
     setPayments([]);
   }
 
@@ -145,7 +155,7 @@ export default function MonthlyDriverOverview({ drivers, sites, month, currentMo
         </div>
         <OverviewMultiSelect label="CPO" allLabel="All CPOs" options={sites} selected={selectedSites} onChange={setSelectedSites} alignStart />
         <OverviewMultiSelect label="Status" options={statusOptions} selected={activeStatuses} onChange={setStatuses} />
-        <OverviewMultiSelect label="Shift" options={shiftOptions} selected={[]} alignStart />
+        <OverviewMultiSelect label="Shift" options={tenkoAvailable ? shiftOptions : shiftOptions.map((option) => ({ ...option, disabled: true }))} selected={activeShifts} onChange={setShifts} alignStart />
         <OverviewMultiSelect label="Payment type" options={paymentOptions} selected={paymentsAvailable ? payments : []} onChange={setPayments} />
         <label className="min-w-0 md:col-span-3 2xl:col-span-1">
           <span className={labelClass}>Driver search</span>

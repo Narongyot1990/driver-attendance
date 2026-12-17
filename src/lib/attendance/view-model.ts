@@ -1,6 +1,7 @@
 import { getAttendanceMinutes, type AlcoholScan, type ComputedDay, type DrivingSession } from "./compute";
 import type { LiveAttendanceDay } from "./queries";
 import { bangkokDayOfMonth } from "@/lib/date";
+import { resolveShiftStatus, type ShiftStatus } from "./shift";
 
 export type EventSource = "TENKO" | "DTC_GPS";
 export type TimelineEvent = { start: Date; end?: Date; source: EventSource; label: string };
@@ -16,6 +17,7 @@ export type CalendarDay = {
   gpsFirst: Date | null;
   gpsLast: Date | null;
   lastTenkoAt: Date | null;
+  shift: ShiftStatus;
 };
 export type DayDetail = {
   title: string;
@@ -70,6 +72,7 @@ export function buildMonthCalendar(
       gpsFirst: row?.gpsFirstStart ?? null,
       gpsLast: row?.lastDtcEndAt ?? null,
       lastTenkoAt: row?.lastTenkoAt ?? null,
+      shift: row?.shift ?? resolveShiftStatus("UNKNOWN"),
     });
   }
   return days;

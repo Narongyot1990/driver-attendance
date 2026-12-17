@@ -55,7 +55,8 @@ export default function DriverAttendanceView({ id, month, currentMonth, backHref
             ]))}
             incentivesByDate={data.incentivesByDate} leadingBlanks={data.leadingBlanks}
             defaultSelected={selectedDate ? Number(selectedDate.slice(-2)) : data.defaultSelected}
-            todayDate={data.todayDate} />
+            todayDate={data.todayDate} employeeId={id} monthKey={month} shiftByDate={data.shiftByDate}
+            onShiftSaved={() => void query.refetch()} />
         </>
       )}
     </main>

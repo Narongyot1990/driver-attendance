@@ -5,6 +5,7 @@ import DriverDetailsLink from "./DriverDetailsLink";
 import { formatDuration, formatEndGap } from "@/lib/attendance/duration";
 import { formatIncentiveUnits, getIncentiveUnits, getTotalIncentiveUnits, incentiveTypes } from "@/lib/incentives";
 import { shiftAttendanceDate } from "@/lib/attendance/month";
+import { shiftLabels } from "@/lib/attendance/shift";
 import type { OverviewDriver } from "@/lib/attendance/queries";
 
 type DriverStatus = OverviewDriver["status"];
@@ -15,6 +16,7 @@ const statuses = {
   ON_SHIFT: { label: "Open Session", tone: "bg-[#e1eefb] text-[#175484]" },
   NEEDS_REVIEW: { label: "Needs Review", tone: "bg-[#fff2d7] text-[#80520f]" },
   NO_DATA: { label: "No Recorded Activity", tone: "bg-[#eaf0f5] text-[#3e5970]" },
+  OUTSIDE_SCOPE: { label: "Outside Monitoring Scope", tone: "bg-[#f1eefb] text-[#4d3e82]" },
 } as const satisfies Record<DriverStatus, { label: string; tone: string }>;
 
 const incentiveWidths = ["w-[4.75rem]", "w-[8.25rem]", "w-[5rem]", "w-[6.5rem]"];
@@ -88,7 +90,7 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
     (selectedSites.length === 0 || (driver.site !== null && selectedSites.includes(driver.site))) &&
     (!query || driver.name.toLowerCase().includes(query) || driver.id.toLowerCase().includes(query)),
   );
-  const counts = { OK: 0, ON_SHIFT: 0, NEEDS_REVIEW: 0, NO_DATA: 0 };
+  const counts = { OK: 0, ON_SHIFT: 0, NEEDS_REVIEW: 0, NO_DATA: 0, OUTSIDE_SCOPE: 0 };
   for (const driver of matchingDrivers) counts[driver.status]++;
   const filtered = status ? matchingDrivers.filter((driver) => driver.status === status) : matchingDrivers;
 
@@ -134,7 +136,6 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
         {(Object.keys(statuses) as DriverStatus[]).map((key) => (
           <SummaryButton key={key} label={statuses[key].label} value={notice || sourceNotice ? undefined : counts[key]} selected={status === key} onClick={() => setStatus(status === key ? null : key)} />
         ))}
-        <SummaryButton label="Outside Monitoring Scope" />
       </div>
 
       {sourceNotice}
@@ -161,7 +162,9 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
                 <td className={cellClass}>
                   <span className={`inline-block rounded px-1.5 py-1 text-[10px] leading-tight font-medium whitespace-nowrap ${statuses[driver.status].tone}`}>{statuses[driver.status].label}</span>
                 </td>
-                <td className={`${cellClass} text-slate-600`}>Unknown</td>
+                <td className={`${cellClass} text-slate-600`} title={driver.shift.manual ? `System inferred ${shiftLabels[driver.shift.inferred]}; confirmed/corrected to ${shiftLabels[driver.shift.effective]}` : "Inferred from start time only — not yet reviewed"}>
+                  {shiftLabels[driver.shift.effective]}{driver.shift.manual && <span className="ml-1 text-[10px] text-[#175484]">(manual)</span>}
+                </td>
                 <td className={`${cellClass} tabular-nums`}>{driver.lastCheckIn ?? "—"}</td>
                 <td className={`${cellClass} tabular-nums`}>{driver.lastCheckOut ?? "—"}</td>
                 <td className={`${cellClass} whitespace-nowrap tabular-nums`}>

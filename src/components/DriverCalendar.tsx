@@ -5,6 +5,7 @@ import type { CalendarDay, DayDetail, DayStatus, EventSource } from "@/lib/atten
 import { formatDuration, formatEndGap } from "@/lib/attendance/duration";
 import { formatIncentiveUnits, getIncentiveUnits, incentiveTypes, type IncentiveUnits } from "@/lib/incentives";
 import { toDateStr, toTimeStr } from "@/lib/date";
+import ShiftReview, { type ShiftReviewState } from "./ShiftReview";
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const timelineDate = new Intl.DateTimeFormat("en-GB", {
@@ -34,7 +35,7 @@ const sourceStyle = {
   DTC_GPS: "bg-indigo-100 text-indigo-800",
 };
 
-export default function DriverCalendar({ monthLabel, days, leadingBlanks, detailsByDate, defaultSelected, todayDate, incentivesByDate }: {
+export default function DriverCalendar({ monthLabel, days, leadingBlanks, detailsByDate, defaultSelected, todayDate, incentivesByDate, employeeId, monthKey, shiftByDate, onShiftSaved }: {
   monthLabel: string;
   days: CalendarDay[];
   leadingBlanks: number;
@@ -42,6 +43,10 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
   defaultSelected: number;
   todayDate?: number;
   incentivesByDate: Record<number, IncentiveUnits | null>;
+  employeeId: string;
+  monthKey: string;
+  shiftByDate: Record<number, ShiftReviewState>;
+  onShiftSaved: () => void;
 }) {
   const [selectedDate, setSelectedDate] = useState(defaultSelected);
   const [view, setView] = useState<"calendar" | "list">("calendar");
@@ -207,6 +212,12 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
               </dl>
             </div>
           </div>
+          {day.status !== "FUTURE" && (
+            <div className="px-3 pb-3 sm:px-4">
+              <ShiftReview employeeId={employeeId} date={`${monthKey}-${String(selectedDate).padStart(2, "0")}`}
+                state={shiftByDate[selectedDate]} onSaved={onShiftSaved} />
+            </div>
+          )}
           <div key={selectedDate} className="p-3 sm:p-4 lg:max-h-[min(27rem,55dvh)] lg:overflow-y-auto">
             {detail.flag && (
               <p className={`mb-3 rounded-md border px-2.5 py-2 text-xs leading-relaxed ${flagTone[detail.flag.tone]}`}>
