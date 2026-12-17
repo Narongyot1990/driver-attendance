@@ -17,6 +17,7 @@ export const dailyColumnGroups: ColumnGroup[] = [
     ["tests", "Test records"], ["rawfirst", "First test (raw)"], ["rawlast", "Last test (raw)"],
     ["start", "Tenko start*"], ["end", "Tenko end*"], ["attendance", "Attendance"],
     ["first", "DTC first"], ["last", "DTC last"], ["dtc", "DTC total"],
+    ["running", "DTC running (reported)"], ["driving", "Driving time (verified)"],
     ["sessions", "DTC sessions"], ["startGap", "Start gap"], ["endGap", "End gap"],
   ]],
   ["Payment units", [
@@ -36,7 +37,7 @@ export const monthlyColumnGroups: ColumnGroup[] = [
   ]],
   ["Review metrics", [
     ["pre", "Missing pre-test"], ["post", "Missing post-test"], ["noDtc", "Tenko / no DTC"], ["noActivity", "No recorded activity"],
-    ["end3", "End gap >3h cases"], ["attendance", "Attendance total"], ["dtc", "DTC session total"],
+    ["end3", "End gap >3h cases"], ["attendance", "Attendance total"], ["dtc", "DTC session total"], ["running", "DTC running (reported)"],
   ]],
   ["Payment units", [
     ["ot", "OT >12h"], ["ns", "NS Shift Allowance"], ["lh", "Long Haul"], ["hw", "Holiday Work"], ["total", "Total units"],
@@ -46,7 +47,7 @@ export const monthlyColumnGroups: ColumnGroup[] = [
 export const columnGroups: Record<ColumnMode, ColumnGroup[]> = { daily: dailyColumnGroups, monthly: monthlyColumnGroups };
 
 export const columnDefaults: Record<ColumnMode, string[]> = {
-  daily: ["driver", "site", "status", "shift", "pattern", "tests", "start", "end", "attendance", "first", "last", "dtc", "sessions", "endGap", "ot", "ns", "lh", "hw", "total"],
+  daily: ["driver", "site", "status", "shift", "pattern", "tests", "rawfirst", "rawlast", "start", "end", "attendance", "first", "last", "dtc", "running", "sessions", "endGap", "ot", "ns", "lh", "hw", "total"],
   monthly: ["name", "site", "recorded", "candidate", "complete", "tests", "tenko", "dtcDays", "tendency", "dtcDayBlocks", "dtcNightBlocks", "dtcUnknownBlocks", "pre", "post", "noDtc", "end3", "ot", "ns", "lh", "hw", "total"],
 };
 

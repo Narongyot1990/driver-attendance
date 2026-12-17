@@ -12,7 +12,7 @@ import type { OverviewDriver } from "@/lib/attendance/queries";
 type DriverStatus = OverviewDriver["status"];
 type Site = { code: string; name: string };
 
-const statuses = {
+const statusStyles = {
   OK: { label: "Complete Records", tone: "bg-[#e1f2e6] text-[#20613b]" },
   ON_SHIFT: { label: "Open Session", tone: "bg-[#e1eefb] text-[#175484]" },
   NEEDS_REVIEW: { label: "Needs Review", tone: "bg-[#fff2d7] text-[#80520f]" },
@@ -21,11 +21,13 @@ const statuses = {
 } as const satisfies Record<DriverStatus, { label: string; tone: string }>;
 
 const incentiveByCol = { ot: 0, ns: 1, lh: 2, hw: 3 } as const;
+const shiftOptions = [{ code: "DAY", label: "Day" }, { code: "NIGHT", label: "Night" }, { code: "UNKNOWN", label: "Unknown" }];
 
 const colWidth: Record<string, string> = {
   driver: "w-[8.5rem]", site: "w-[3.75rem]", status: "w-[10.5rem]", shift: "w-[6.75rem]", pattern: "w-[5.5rem]",
   tests: "w-[4.5rem]", rawfirst: "w-[5.5rem]", rawlast: "w-[5.5rem]", start: "w-[5.75rem]", end: "w-[5.75rem]",
-  attendance: "w-[6rem]", first: "w-[5.5rem]", last: "w-[5.5rem]", dtc: "w-[5rem]", sessions: "w-[4.5rem]",
+  attendance: "w-[6rem]", first: "w-[5.5rem]", last: "w-[5.5rem]", dtc: "w-[5rem]",
+  running: "w-[6rem]", driving: "w-[6rem]", sessions: "w-[4.5rem]",
   startGap: "w-[4.5rem]", endGap: "w-[4.25rem]",
   ot: "w-[4.75rem]", ns: "w-[8.25rem]", lh: "w-[5rem]", hw: "w-[6.5rem]", total: "w-[5rem]",
 };
@@ -40,7 +42,7 @@ const colTitle: Record<string, string> = {
 function cellContent(key: string, driver: OverviewDriver): ReactNode {
   switch (key) {
     case "site": return driver.site ?? "—";
-    case "status": return <span className={`inline-block rounded px-1.5 py-1 text-[10px] leading-tight font-medium whitespace-nowrap ${statuses[driver.status].tone}`}>{statuses[driver.status].label}</span>;
+    case "status": return <span className={`inline-block rounded px-1.5 py-1 text-[10px] leading-tight font-medium whitespace-nowrap ${statusStyles[driver.status].tone}`}>{statusStyles[driver.status].label}</span>;
     case "shift": return <>{shiftLabels[driver.shift.effective]}{driver.shift.manual && <span className="ml-1 text-[10px] text-[#175484]">(manual)</span>}</>;
     case "pattern": return driver.pattern ? shiftLabels[driver.pattern] : "—";
     case "tests": return driver.testsCount || "—";
@@ -52,6 +54,8 @@ function cellContent(key: string, driver: OverviewDriver): ReactNode {
     case "first": return driver.dtcFirst ?? "—";
     case "last": return driver.dtcLast ?? "—";
     case "dtc": return formatDuration(driver.dtcTotalMinutes);
+    case "running": return "—"; // DTC's own reported running time isn't in this report — only start/end of each swipe session
+    case "driving": return "—"; // verified movement time needs DTC's vendor-confirmed trip data, not available here
     case "sessions": return driver.dtcSessionsCount || "—";
     case "startGap": return formatEndGap(driver.startGapMinutes);
     case "endGap": return formatEndGap(driver.endGapMinutes);
@@ -72,8 +76,7 @@ const cellClass = "border-b border-[#e0e8f0] px-2.5 py-2 align-middle";
 function useOverviewFilters() {
   const [selectedSites, setSelectedSites] = useState<string[]>([]);
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<DriverStatus | null>(null);
-  return { selectedSites, setSelectedSites, search, setSearch, status, setStatus };
+  return { selectedSites, setSelectedSites, search, setSearch };
 }
 
 const OverviewFilters = createContext<ReturnType<typeof useOverviewFilters> | null>(null);
@@ -105,24 +108,47 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
   sourceNotice?: ReactNode;
   onDateChange: (date: string) => void;
 }) {
-  const { selectedSites, setSelectedSites, search, setSearch, status, setStatus } = useOverviewFilterContext();
+  const { selectedSites, setSelectedSites, search, setSearch } = useOverviewFilterContext();
+  const [statuses, setStatuses] = useState<string[]>([]);
+  const [shifts, setShifts] = useState<string[]>([]);
+  const [payments, setPayments] = useState<string[]>([]);
   const list = useRef<HTMLDivElement>(null);
   const yesterday = shiftAttendanceDate(today, -1);
   const query = search.trim().toLowerCase();
   const columnState = useVisibleColumns("daily");
   const visible = columnState.visible;
+  const tenkoAvailable = !notice && !sourceNotice;
+  const statusOptions = (Object.keys(statusStyles) as DriverStatus[]).map((key) => ({ code: key, label: statusStyles[key].label, disabled: !tenkoAvailable }));
+  const paymentsAvailable = drivers.some((driver) => driver.incentives !== null);
+  const paymentOptions = incentiveTypes.map(({ key, label }) => ({ code: key, label, disabled: !paymentsAvailable }));
+  const activeStatuses = tenkoAvailable ? statuses : [];
+  const activeShifts = tenkoAvailable ? shifts : [];
 
   useEffect(() => {
     if (list.current) list.current.scrollTop = 0;
-  }, [selectedSites, search, status, workDate]);
+  }, [selectedSites, search, statuses, shifts, payments, workDate]);
 
   const matchingDrivers = drivers.filter((driver) =>
     (selectedSites.length === 0 || (driver.site !== null && selectedSites.includes(driver.site))) &&
     (!query || driver.name.toLowerCase().includes(query) || driver.id.toLowerCase().includes(query)),
   );
-  const counts = { OK: 0, ON_SHIFT: 0, NEEDS_REVIEW: 0, NO_DATA: 0, OUTSIDE_SCOPE: 0 };
-  for (const driver of matchingDrivers) counts[driver.status]++;
-  const filtered = status ? matchingDrivers.filter((driver) => driver.status === status) : matchingDrivers;
+  const filtered = matchingDrivers.filter((driver) =>
+    (!activeStatuses.length || activeStatuses.includes(driver.status)) &&
+    (!activeShifts.length || activeShifts.includes(driver.shift.effective)) &&
+    (!paymentsAvailable || !payments.length || incentiveTypes.some(({ key }) => payments.includes(key) && (getIncentiveUnits(driver.incentives, key) ?? 0) > 0)),
+  );
+
+  const kpiSum = (f: (driver: OverviewDriver) => number) => matchingDrivers.reduce((sum, driver) => sum + f(driver), 0);
+  const candidateWindows = matchingDrivers.filter((driver) => driver.status === "OK" || driver.status === "ON_SHIFT" || driver.status === "NEEDS_REVIEW").length;
+  const paymentUnits = matchingDrivers.some((driver) => driver.incentives?.coverageConfirmed)
+    ? matchingDrivers.reduce((sum, driver) => sum + (getTotalIncentiveUnits(driver.incentives) ?? 0), 0) : null;
+  const kpis = [
+    { label: "Drivers in scope", value: notice ? null : matchingDrivers.length },
+    { label: "Tenko test records", value: notice ? null : kpiSum((driver) => driver.testsCount) },
+    { label: "DTC sessions (selected basis)", value: notice ? null : kpiSum((driver) => driver.dtcSessionsCount) },
+    { label: "Candidate windows", value: notice ? null : candidateWindows },
+    { label: "Payment units", value: paymentUnits },
+  ];
 
   function chooseDate(date: string) {
     if (date && date <= today && date !== workDate) onDateChange(date);
@@ -131,21 +157,23 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
   function resetFilters() {
     setSelectedSites([]);
     setSearch("");
-    setStatus(null);
+    setStatuses([]);
+    setShifts([]);
+    setPayments([]);
   }
 
   return (
     <section aria-label="Daily attendance" className="flex min-w-0 flex-col gap-3">
-      <div className="grid min-w-0 grid-cols-2 items-end gap-3 rounded-lg border border-[#d6e2f0] bg-[#f4f7fb] p-3 md:grid-cols-[auto_auto_minmax(5rem,7rem)_minmax(6rem,1fr)_auto]">
-        <div className="col-span-2 min-w-0 md:col-span-1">
-          <label htmlFor="attendance-work-date" className={labelClass}>Operational work date</label>
+      <div className="grid min-w-0 grid-cols-2 items-end gap-3 rounded-lg border border-[#d6e2f0] bg-[#f4f7fb] p-3 md:grid-cols-4 2xl:grid-cols-[auto_auto_repeat(4,minmax(5rem,1fr))_minmax(7rem,2fr)_auto]">
+        <div className="col-span-2 min-w-0 2xl:col-span-1">
+          <label htmlFor="attendance-work-date" className={labelClass}>Register date</label>
           <div className="flex items-center gap-1.5">
             <button type="button" aria-label="Previous day" className={`${buttonClass} w-8 px-0`} onClick={() => chooseDate(shiftAttendanceDate(workDate, -1))}>&lsaquo;</button>
             <input id="attendance-work-date" type="date" lang="en-GB" max={today} value={workDate} onChange={(event) => chooseDate(event.target.value)} className={`${controlClass} w-36 min-w-0`} />
             <button type="button" aria-label="Next day" className={`${buttonClass} w-8 px-0`} disabled={workDate >= today} onClick={() => chooseDate(shiftAttendanceDate(workDate, 1))}>&rsaquo;</button>
           </div>
         </div>
-        <div className="min-w-0">
+        <div className="col-span-2 min-w-0 2xl:col-span-1">
           <span className={labelClass}>Quick selection</span>
           <div role="group" aria-label="Quick selection" className="flex flex-wrap gap-1.5">
             {[{ label: "Today", date: today }, { label: "Yesterday", date: yesterday }].map(({ label, date }) => (
@@ -153,18 +181,23 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
             ))}
           </div>
         </div>
-        <OverviewMultiSelect label="CPO" allLabel="All CPOs" options={sites} selected={selectedSites} onChange={setSelectedSites} />
-        <label className="min-w-0">
+        <OverviewMultiSelect label="CPO" allLabel="All CPOs" options={sites} selected={selectedSites} onChange={setSelectedSites} alignStart />
+        <OverviewMultiSelect label="Status" options={statusOptions} selected={activeStatuses} onChange={setStatuses} />
+        <OverviewMultiSelect label="Shift" options={tenkoAvailable ? shiftOptions : shiftOptions.map((option) => ({ ...option, disabled: true }))} selected={activeShifts} onChange={setShifts} alignStart />
+        <OverviewMultiSelect label="Payment type" options={paymentOptions} selected={paymentsAvailable ? payments : []} onChange={setPayments} />
+        <label className="min-w-0 md:col-span-3 2xl:col-span-1">
           <span className={labelClass}>Driver search</span>
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name / FLS ID" className={`${controlClass} w-full`} />
         </label>
         <button type="button" className={`${buttonClass} justify-self-end text-[#175484]`} onClick={resetFilters}>Reset filters</button>
       </div>
 
-      <div aria-label="Attendance status summary" role="group" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        <SummaryButton label="Drivers" value={notice ? undefined : matchingDrivers.length} selected={status === null} onClick={() => setStatus(null)} />
-        {(Object.keys(statuses) as DriverStatus[]).map((key) => (
-          <SummaryButton key={key} label={statuses[key].label} value={notice || sourceNotice ? undefined : counts[key]} selected={status === key} onClick={() => setStatus(status === key ? null : key)} />
+      <div aria-label="Attendance summary" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        {kpis.map(({ label, value }) => (
+          <div key={label} className="flex min-h-[4.5rem] min-w-0 flex-col items-start justify-center gap-1 rounded-lg border border-[#d6e2f0] bg-white px-2.5 py-2 sm:px-3">
+            <span className="text-[22px] leading-6 font-bold tabular-nums">{value ?? "—"}</span>
+            <span className="text-[11px] leading-tight text-[#405b78]">{label}</span>
+          </div>
         ))}
       </div>
 
@@ -273,20 +306,5 @@ export function OverviewMultiSelect({ label, allLabel = "All", options, selected
         </div>
       </details>
     </div>
-  );
-}
-
-function SummaryButton({ label, value, selected = false, onClick }: {
-  label: string;
-  value?: number;
-  selected?: boolean;
-  onClick?: () => void;
-}) {
-  return (
-    <button type="button" disabled={value === undefined} aria-pressed={selected} onClick={onClick}
-      className={`flex min-h-[4.5rem] min-w-0 flex-col items-start justify-center gap-1 rounded-lg border px-2.5 py-2 text-left sm:px-3 ${selected && value !== undefined ? "border-[#1467b1] bg-[#edf5fc] text-[#123c64]" : "border-[#d6e2f0] bg-white text-slate-900 enabled:hover:border-[#90b2d4]"}`}>
-      <span className="text-[22px] leading-6 font-bold tabular-nums">{value ?? "—"}</span>
-      <span className="text-[11px] leading-tight text-[#405b78]">{label}</span>
-    </button>
   );
 }
