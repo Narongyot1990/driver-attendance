@@ -12,6 +12,8 @@ import { usePageData } from "@/lib/page-data";
 import PullDataControl from "./PullDataControl";
 import PageLoading from "./PageLoading";
 
+type OverviewDay = JsonDates<AttendanceOverviewData>["dailyDrivers"][number]["days"][string];
+
 const noActivity = {
   status: "NO_DATA",
   lastCheckIn: null,
@@ -19,8 +21,19 @@ const noActivity = {
   attendanceMinutes: null,
   dtcTotalMinutes: null,
   endGapMinutes: null,
+  dtcFirst: null,
+  dtcLast: null,
   incentives: null,
-} as const;
+  shift: { inferred: "UNKNOWN", effective: "UNKNOWN", manual: false },
+  pattern: null,
+  testsCount: 0,
+  rawFirst: null,
+  rawLast: null,
+  dtcSessionsCount: 0,
+  startGapMinutes: null,
+  missingPreTest: false,
+  missingPostTest: false,
+} satisfies OverviewDay;
 
 type OverviewData = JsonDates<AttendanceOverviewData> & { sites: { code: string; name: string }[] };
 

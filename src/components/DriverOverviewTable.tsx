@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import DriverDetailsLink from "./DriverDetailsLink";
+import ColumnPicker, { useVisibleColumns } from "./ColumnPicker";
 import { formatDuration, formatEndGap } from "@/lib/attendance/duration";
 import { formatIncentiveUnits, getIncentiveUnits, getTotalIncentiveUnits, incentiveTypes } from "@/lib/incentives";
 import { shiftAttendanceDate } from "@/lib/attendance/month";
@@ -19,22 +20,49 @@ const statuses = {
   OUTSIDE_SCOPE: { label: "Outside Monitoring Scope", tone: "bg-[#f1eefb] text-[#4d3e82]" },
 } as const satisfies Record<DriverStatus, { label: string; tone: string }>;
 
-const incentiveWidths = ["w-[4.75rem]", "w-[8.25rem]", "w-[5rem]", "w-[6.5rem]"];
+const incentiveByCol = { ot: 0, ns: 1, lh: 2, hw: 3 } as const;
 
-const columns: { label: string; width: string; title?: string }[] = [
-  { label: "Driver / ID", width: "w-[8.5rem]" },
-  { label: "CPO", width: "w-[3.75rem]" },
-  { label: "Status", width: "w-[10.5rem]" },
-  { label: "Shift type", width: "w-[6.75rem]" },
-  { label: "Tenko start*", width: "w-[5.75rem]", title: "Inferred TENKO start" },
-  { label: "Tenko end*", width: "w-[5.75rem]", title: "Inferred TENKO end" },
-  { label: "Attendance", width: "w-[6rem]" },
-  { label: "DTC total", width: "w-[5rem]", title: "Total elapsed time of valid DTC card sessions, merging any overlaps" },
-  { label: "End gap", width: "w-[4.25rem]", title: "Time from the last DTC session end to the last TENKO test at or after it on the same Bangkok date" },
-  ...incentiveTypes.map(({ label }, index) => ({ label, width: incentiveWidths[index] })),
-  { label: "Total units", width: "w-[5rem]" },
-  { label: "Details", width: "w-[6rem]" },
-];
+const colWidth: Record<string, string> = {
+  driver: "w-[8.5rem]", site: "w-[3.75rem]", status: "w-[10.5rem]", shift: "w-[6.75rem]", pattern: "w-[5.5rem]",
+  tests: "w-[4.5rem]", rawfirst: "w-[5.5rem]", rawlast: "w-[5.5rem]", start: "w-[5.75rem]", end: "w-[5.75rem]",
+  attendance: "w-[6rem]", first: "w-[5.5rem]", last: "w-[5.5rem]", dtc: "w-[5rem]", sessions: "w-[4.5rem]",
+  startGap: "w-[4.5rem]", endGap: "w-[4.25rem]",
+  ot: "w-[4.75rem]", ns: "w-[8.25rem]", lh: "w-[5rem]", hw: "w-[6.5rem]", total: "w-[5rem]",
+};
+const colTitle: Record<string, string> = {
+  start: "Inferred TENKO start", end: "Inferred TENKO end",
+  dtc: "Total elapsed time of valid DTC card sessions, merging any overlaps",
+  endGap: "Time from the last DTC session end to the last TENKO test at or after it on the same Bangkok date",
+  startGap: "Time from DTC's first movement that day back to the inferred TENKO start",
+  pattern: "Time-of-day pattern read from this day's DTC sessions, not a confirmed schedule",
+};
+
+function cellContent(key: string, driver: OverviewDriver): ReactNode {
+  switch (key) {
+    case "site": return driver.site ?? "—";
+    case "status": return <span className={`inline-block rounded px-1.5 py-1 text-[10px] leading-tight font-medium whitespace-nowrap ${statuses[driver.status].tone}`}>{statuses[driver.status].label}</span>;
+    case "shift": return <>{shiftLabels[driver.shift.effective]}{driver.shift.manual && <span className="ml-1 text-[10px] text-[#175484]">(manual)</span>}</>;
+    case "pattern": return driver.pattern ? shiftLabels[driver.pattern] : "—";
+    case "tests": return driver.testsCount || "—";
+    case "rawfirst": return driver.rawFirst ?? "—";
+    case "rawlast": return driver.rawLast ?? "—";
+    case "start": return driver.lastCheckIn ?? "—";
+    case "end": return driver.lastCheckOut ?? "—";
+    case "attendance": return formatDuration(driver.attendanceMinutes);
+    case "first": return driver.dtcFirst ?? "—";
+    case "last": return driver.dtcLast ?? "—";
+    case "dtc": return formatDuration(driver.dtcTotalMinutes);
+    case "sessions": return driver.dtcSessionsCount || "—";
+    case "startGap": return formatEndGap(driver.startGapMinutes);
+    case "endGap": return formatEndGap(driver.endGapMinutes);
+    case "total": return formatIncentiveUnits(getTotalIncentiveUnits(driver.incentives));
+    default: {
+      const incentiveIndex = incentiveByCol[key as keyof typeof incentiveByCol];
+      if (incentiveIndex === undefined) return "—";
+      return formatIncentiveUnits(getIncentiveUnits(driver.incentives, incentiveTypes[incentiveIndex].key));
+    }
+  }
+}
 
 export const controlClass = "h-9 rounded-md border border-[#cbd9ea] bg-white px-2.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-[#1467b1]";
 export const buttonClass = `${controlClass} whitespace-nowrap enabled:hover:bg-[#edf5fc] disabled:opacity-50`;
@@ -81,6 +109,8 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
   const list = useRef<HTMLDivElement>(null);
   const yesterday = shiftAttendanceDate(today, -1);
   const query = search.trim().toLowerCase();
+  const columnState = useVisibleColumns("daily");
+  const visible = columnState.visible;
 
   useEffect(() => {
     if (list.current) list.current.scrollTop = 0;
@@ -138,49 +168,37 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
         ))}
       </div>
 
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] text-[#405b78]">Daily attendance &amp; payment evidence · click driver name to open details</p>
+        <ColumnPicker mode="daily" state={columnState} />
+      </div>
+
       {sourceNotice}
       <div ref={list} role="region" aria-label="Scrollable driver table" tabIndex={0} className="max-h-[65dvh] min-w-0 overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-[#1467b1] lg:max-h-[max(18rem,calc(100dvh-13rem))]">
         <table className="w-full min-w-[88rem] table-fixed border-separate border-spacing-0 text-xs">
           <colgroup>
-            {columns.map(({ label, width }) => <col key={label} className={width} />)}
+            {visible.map(([key]) => <col key={key} className={colWidth[key] ?? "w-[5rem]"} />)}
+            <col className="w-[6rem]" />
           </colgroup>
           <thead className="sticky top-0 z-10 bg-[#f1f5fa]">
             <tr>
-              {columns.map(({ label, title }, index) => (
-                <th key={label} scope="col" title={title} className={`border-b border-[#dce6f1] px-2.5 py-2.5 text-left text-[11px] leading-tight font-medium whitespace-nowrap text-[#405b78] ${index === 0 ? "sticky left-0 z-1 bg-[#f1f5fa]" : ""}`}>{label}</th>
+              {visible.map(([key, header], index) => (
+                <th key={key} scope="col" title={colTitle[key]} className={`border-b border-[#dce6f1] px-2.5 py-2.5 text-left text-[11px] leading-tight font-medium whitespace-nowrap text-[#405b78] ${index === 0 ? "sticky left-0 z-1 bg-[#f1f5fa]" : ""}`}>{header}</th>
               ))}
+              <th scope="col" className="border-b border-[#dce6f1] px-2.5 py-2.5 text-left text-[11px] leading-tight font-medium whitespace-nowrap text-[#405b78]">Details</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((driver) => (
               <tr key={driver.id} className="group h-14 hover:bg-[#f7faff]">
-                <th scope="row" className={`${cellClass} sticky left-0 z-1 bg-white text-left font-normal group-hover:bg-[#f7faff]`}>
-                  <div className="line-clamp-2 text-xs leading-[13px] font-semibold wrap-anywhere text-slate-900" title={driver.name}>{driver.name}</div>
-                  <div className="mt-0.5 text-[10px] leading-3 text-slate-500">{driver.id}</div>
-                </th>
-                <td className={cellClass}>{driver.site ?? "—"}</td>
-                <td className={cellClass}>
-                  <span className={`inline-block rounded px-1.5 py-1 text-[10px] leading-tight font-medium whitespace-nowrap ${statuses[driver.status].tone}`}>{statuses[driver.status].label}</span>
-                </td>
-                <td className={`${cellClass} text-slate-600`} title={driver.shift.manual ? `System inferred ${shiftLabels[driver.shift.inferred]}; confirmed/corrected to ${shiftLabels[driver.shift.effective]}` : "Inferred from start time only — not yet reviewed"}>
-                  {shiftLabels[driver.shift.effective]}{driver.shift.manual && <span className="ml-1 text-[10px] text-[#175484]">(manual)</span>}
-                </td>
-                <td className={`${cellClass} tabular-nums`}>{driver.lastCheckIn ?? "—"}</td>
-                <td className={`${cellClass} tabular-nums`}>{driver.lastCheckOut ?? "—"}</td>
-                <td className={`${cellClass} whitespace-nowrap tabular-nums`}>
-                  {formatDuration(driver.attendanceMinutes)}
-                </td>
-                <td className={`${cellClass} whitespace-nowrap tabular-nums`}>{formatDuration(driver.dtcTotalMinutes)}</td>
-                <td className={`${cellClass} whitespace-nowrap tabular-nums`}
-                  title={driver.endGapMinutes === null ? "Requires a TENKO test at or after the last DTC end on the same date." : undefined}>
-                  {formatEndGap(driver.endGapMinutes)}
-                </td>
-                {incentiveTypes.map(({ key }) => (
-                  <td key={key} className={`${cellClass} tabular-nums`}>
-                    {formatIncentiveUnits(getIncentiveUnits(driver.incentives, key))}
-                  </td>
+                {visible.map(([key], index) => index === 0 ? (
+                  <th key={key} scope="row" className={`${cellClass} sticky left-0 z-1 bg-white text-left font-normal group-hover:bg-[#f7faff]`}>
+                    <div className="line-clamp-2 text-xs leading-[13px] font-semibold wrap-anywhere text-slate-900" title={driver.name}>{driver.name}</div>
+                    <div className="mt-0.5 text-[10px] leading-3 text-slate-500">{driver.id}</div>
+                  </th>
+                ) : (
+                  <td key={key} className={`${cellClass} tabular-nums`}>{cellContent(key, driver)}</td>
                 ))}
-                <td className={`${cellClass} tabular-nums`}>{formatIncentiveUnits(getTotalIncentiveUnits(driver.incentives))}</td>
                 <td className={cellClass}>
                   <DriverDetailsLink id={driver.id} month={workDate.slice(0, 7)} date={workDate} className={`inline-flex items-center ${buttonClass}`} />
                 </td>
@@ -188,7 +206,7 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={columns.length} className="border-b border-[#e0e8f0] p-3 text-sm text-slate-600">
+                <td colSpan={visible.length + 1} className="border-b border-[#e0e8f0] p-3 text-sm text-slate-600">
                   <div className="max-w-[calc(100vw-3rem)]">{notice ?? (drivers.length === 0 ? "No employees yet." : "No drivers match the selection.")}</div>
                 </td>
               </tr>

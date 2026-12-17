@@ -6,7 +6,7 @@ import { sumIncentiveUnits, type IncentiveUnits } from "@/lib/incentives";
 import { computeAttendanceDay, getAttendanceMinutes, getDtcEndGapMinutes, isValidDtcSession, type AlcoholScan, type ComputedDay, type DrivingSession } from "./compute";
 import type { AttendanceMonth } from "./month";
 import { buildDriverAttendanceView, type DriverAttendanceViewData } from "./driver-view-data";
-import { inferShiftType, resolveShiftStatus, type ShiftStatus } from "./shift";
+import { inferShiftType, resolveShiftStatus, type ShiftStatus, type ShiftType } from "./shift";
 import { readShiftConfirmationsForMonth, toConfirmationRows, toConfirmationHistoryByDate, type ShiftConfirmationRow } from "./shift-confirmations";
 
 export type LiveAttendanceDay = ComputedDay & {
@@ -31,8 +31,18 @@ type OverviewDay = {
   attendanceMinutes: number | null;
   dtcTotalMinutes: number | null;
   endGapMinutes: number | null;
+  dtcFirst: string | null;
+  dtcLast: string | null;
   incentives: IncentiveUnits | null;
   shift: ShiftStatus;
+  pattern: ShiftType | null;
+  testsCount: number;
+  rawFirst: string | null;
+  rawLast: string | null;
+  dtcSessionsCount: number;
+  startGapMinutes: number | null;
+  missingPreTest: boolean;
+  missingPostTest: boolean;
 };
 
 export type OverviewDriver = DriverIdentity & OverviewDay;
@@ -45,6 +55,20 @@ export type MonthlyOverviewDriver = DriverIdentity & {
   dayShifts: number | null;
   nightShifts: number | null;
   unknownShifts: number | null;
+  completeBoth: number | null;
+  candidateWindows: number | null;
+  testsCount: number | null;
+  missingPreTest: number | null;
+  missingPostTest: number | null;
+  noDtcDates: number | null;
+  noActivityDates: number | null;
+  endGapOver3h: number | null;
+  tendency: ShiftType | null;
+  dtcDayBlocks: number | null;
+  dtcNightBlocks: number | null;
+  dtcUnknownBlocks: number | null;
+  attendanceMinutesSum: number | null;
+  dtcMinutesSum: number | null;
   statuses: ("ON_SHIFT" | "NEEDS_REVIEW" | "OUTSIDE_SCOPE")[];
   incentives: IncentiveUnits | null;
 };
@@ -206,11 +230,33 @@ export async function getAttendanceOverview(month: AttendanceMonth, pull = false
           attendanceMinutes: getAttendanceMinutes(day),
           dtcTotalMinutes: day?.dtcTotalMinutes ?? null,
           endGapMinutes: day?.endGapMinutes ?? null,
+          dtcFirst: day?.gpsFirstStart ? toTimeStr(day.gpsFirstStart) : null,
+          dtcLast: day?.lastDtcEndAt ? toTimeStr(day.lastDtcEndAt) : null,
           incentives: sumIncentiveUnits(incentivesByDate.get(date) ?? [], incentiveCoverageConfirmed),
           shift: day?.shift ?? resolveShiftStatus("UNKNOWN", confirmationByDate.get(date)),
+          pattern: day?.dtcTendency ?? null,
+          testsCount: day?.testsCount ?? 0,
+          rawFirst: day?.rawFirstAt ? toTimeStr(day.rawFirstAt) : null,
+          rawLast: day?.rawLastAt ? toTimeStr(day.rawLastAt) : null,
+          dtcSessionsCount: day?.dtcSessionsCount ?? 0,
+          startGapMinutes: day?.startGapMinutes ?? null,
+          missingPreTest: day?.missingPreTest ?? false,
+          missingPostTest: day?.missingPostTest ?? false,
         }];
       })),
     });
+    const nonAbsentDays = scans ? days.filter((day) => day.status !== "ABSENT") : [];
+    const dtcDayBlockSum = days.reduce((sum, day) => sum + day.dtcDayBlocks, 0);
+    const dtcNightBlockSum = days.reduce((sum, day) => sum + day.dtcNightBlocks, 0);
+    const dtcUnknownBlockSum = days.reduce((sum, day) => sum + day.dtcUnknownBlocks, 0);
+    const monthTendency: ShiftType | null = days.length === 0 ? null
+      : dtcDayBlockSum > dtcNightBlockSum && dtcDayBlockSum > dtcUnknownBlockSum ? "DAY"
+      : dtcNightBlockSum > dtcDayBlockSum && dtcNightBlockSum > dtcUnknownBlockSum ? "NIGHT"
+      : "UNKNOWN";
+    const attendanceMinutesList = days.map((day) => getAttendanceMinutes(day)).filter((n): n is number => n !== null);
+    const dtcMinutesList = days.map((day) => day.dtcTotalMinutes).filter((n): n is number => n !== null);
+    const elapsedDays = Number(month.endDate.slice(-2));
+
     monthlyDrivers.push({
       ...identity,
       recordedDates: recordedDates.size || null,
@@ -220,6 +266,20 @@ export async function getAttendanceOverview(month: AttendanceMonth, pull = false
       dayShifts: scans ? days.filter((day) => day.shift.effective === "DAY").length || null : null,
       nightShifts: scans ? days.filter((day) => day.shift.effective === "NIGHT").length || null : null,
       unknownShifts: scans ? days.filter((day) => day.shift.effective === "UNKNOWN").length || null : null,
+      completeBoth: scans ? days.filter((day) => day.status === "COMPLETE").length || null : null,
+      candidateWindows: scans ? nonAbsentDays.length || null : null,
+      testsCount: scans ? days.reduce((sum, day) => sum + day.testsCount, 0) || null : null,
+      missingPreTest: scans ? days.filter((day) => day.missingPreTest).length || null : null,
+      missingPostTest: scans ? days.filter((day) => day.missingPostTest).length || null : null,
+      noDtcDates: scans ? days.filter((day) => day.testsCount > 0 && day.dtcSessionsCount === 0).length || null : null,
+      noActivityDates: scans ? (elapsedDays - recordedDates.size) || null : null,
+      endGapOver3h: scans ? days.filter((day) => day.endGapMinutes !== null && day.endGapMinutes > 180).length || null : null,
+      tendency: monthTendency,
+      dtcDayBlocks: dtcDayBlockSum || null,
+      dtcNightBlocks: dtcNightBlockSum || null,
+      dtcUnknownBlocks: dtcUnknownBlockSum || null,
+      attendanceMinutesSum: attendanceMinutesList.length ? attendanceMinutesList.reduce((a, b) => a + b, 0) : null,
+      dtcMinutesSum: dtcMinutesList.length ? Math.round(dtcMinutesList.reduce((a, b) => a + b, 0)) : null,
       statuses,
       incentives: sumIncentiveUnits(incentiveEntries, incentiveCoverageConfirmed),
     });

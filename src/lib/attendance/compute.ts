@@ -1,5 +1,6 @@
 import type { GpsDriverSession } from "@prisma/client";
 import { toDateStr } from "@/lib/date";
+import { inferShiftType, type ShiftType } from "./shift";
 
 export type AlcoholScan = { checkinAt: Date; alcState: number; alcoholValue: number };
 export type DrivingSession = Pick<GpsDriverSession, "startTime" | "endTime" | "truckLicense" | "truckName">;
@@ -33,6 +34,23 @@ export type ComputedDay = {
   vehiclesUsed: string[];
   flagReason: string | null;
   gpsFirstStart: Date | null;
+  // Raw-evidence fields (before clustering/pairing) — for the "Alcohol Test
+  // Overview"-style columns that show what the source actually reported,
+  // separate from the inferred check-in/out.
+  testsCount: number;
+  rawFirstAt: Date | null;
+  rawLastAt: Date | null;
+  dtcSessionsCount: number;
+  dtcDayBlocks: number;
+  dtcNightBlocks: number;
+  dtcUnknownBlocks: number;
+  dtcTendency: ShiftType | null;
+  startGapMinutes: number | null;
+  // Set only when the day has exactly one alcohol-test touchpoint: which
+  // side of the shift is missing, inferred from whether driving happened
+  // before or after that single touchpoint.
+  missingPreTest: boolean;
+  missingPostTest: boolean;
 };
 
 export function getAttendanceMinutes(day: ComputedDay | undefined): number | null {
@@ -54,7 +72,23 @@ function summarizeDtcSessions(sessions: DrivingSession[]) {
     .filter(isValidDtcSession)
     .sort((left, right) => +left.startTime - +right.startTime);
   const first = valid[0];
-  if (!first) return { gpsFirstStart: null, dtcTotalMinutes: null };
+
+  // DTC "tendency": the same soft Day/Night/Unknown start-time heuristic
+  // used for TENKO shift inference, applied to each session's start time
+  // and tallied — a pattern reading, never a confirmed schedule.
+  let dtcDayBlocks = 0, dtcNightBlocks = 0, dtcUnknownBlocks = 0;
+  for (const session of valid) {
+    const type = inferShiftType(session.startTime);
+    if (type === "DAY") dtcDayBlocks++;
+    else if (type === "NIGHT") dtcNightBlocks++;
+    else dtcUnknownBlocks++;
+  }
+  const dtcTendency: ShiftType | null = valid.length === 0 ? null
+    : dtcDayBlocks > dtcNightBlocks && dtcDayBlocks > dtcUnknownBlocks ? "DAY"
+    : dtcNightBlocks > dtcDayBlocks && dtcNightBlocks > dtcUnknownBlocks ? "NIGHT"
+    : "UNKNOWN";
+
+  if (!first) return { gpsFirstStart: null, dtcTotalMinutes: null, dtcSessionsCount: 0, dtcDayBlocks, dtcNightBlocks, dtcUnknownBlocks, dtcTendency };
 
   let start = first.startTime;
   let end = first.endTime;
@@ -71,6 +105,8 @@ function summarizeDtcSessions(sessions: DrivingSession[]) {
   return {
     gpsFirstStart: first.startTime,
     dtcTotalMinutes: (durationMs + (+end - +start)) / 60_000,
+    dtcSessionsCount: valid.length,
+    dtcDayBlocks, dtcNightBlocks, dtcUnknownBlocks, dtcTendency,
   };
 }
 
@@ -84,9 +120,23 @@ export function computeAttendanceDay(
   const clusters = clusterAlcoholTests(tests);
   const vehiclesUsed = Array.from(new Set(sessions.map((s) => s.truckLicense || s.truckName)));
   const gps = summarizeDtcSessions(sessions);
+  const rawTimes = tests.map((t) => t.checkinAt).sort((a, b) => +a - +b);
+  const raw = {
+    testsCount: tests.length,
+    rawFirstAt: rawTimes[0] ?? null,
+    rawLastAt: rawTimes.at(-1) ?? null,
+  };
+
+  function startGap(checkInAt: Date | null) {
+    if (!checkInAt || !gps.gpsFirstStart || toDateStr(checkInAt) !== toDateStr(gps.gpsFirstStart)) return null;
+    return (+gps.gpsFirstStart - +checkInAt) / 60_000;
+  }
 
   if (clusters.length === 0 && sessions.length === 0) {
-    return { status: "ABSENT", checkInAt: null, checkOutAt: null, vehiclesUsed: [], flagReason: null, ...gps };
+    return {
+      status: "ABSENT", checkInAt: null, checkOutAt: null, vehiclesUsed: [], flagReason: null,
+      missingPreTest: false, missingPostTest: false, startGapMinutes: null, ...raw, ...gps,
+    };
   }
 
   if (clusters.length > MAX_TOUCHPOINTS_PER_DAY) {
@@ -96,14 +146,26 @@ export function computeAttendanceDay(
       checkOutAt: clusters[clusters.length - 1][0].checkinAt,
       vehiclesUsed,
       flagReason: `${clusters.length} alcohol-test touchpoints logged (threshold is ${MAX_TOUCHPOINTS_PER_DAY}/day) — needs manual review.`,
-      ...gps,
+      missingPreTest: false, missingPostTest: false, startGapMinutes: null, ...raw, ...gps,
     };
   }
 
   if (clusters.length === 1) {
     const checkIn = clusters[0][0].checkinAt;
+    // A single touchpoint with driving activity after it is a check-in
+    // missing its check-out; driving before it (and none after) is a
+    // check-out missing its check-in. No driving either side is left
+    // ambiguous (default to "missing post-test", the far more common
+    // real-world case: a crew forgets to blow out at end of shift).
+    const drivingAfter = sessions.some((s) => s.startTime > checkIn);
+    const drivingBefore = sessions.some((s) => s.endTime < checkIn);
+    const missingPreTest = drivingBefore && !drivingAfter;
+    const missingPostTest = !missingPreTest;
     if (isToday) {
-      return { status: "IN_PROGRESS", checkInAt: checkIn, checkOutAt: null, vehiclesUsed, flagReason: null, ...gps };
+      return {
+        status: "IN_PROGRESS", checkInAt: checkIn, checkOutAt: null, vehiclesUsed, flagReason: null,
+        missingPreTest: false, missingPostTest: false, startGapMinutes: startGap(checkIn), ...raw, ...gps,
+      };
     }
     return {
       status: "NEEDS_REVIEW",
@@ -111,7 +173,7 @@ export function computeAttendanceDay(
       checkOutAt: null,
       vehiclesUsed,
       flagReason: "Only one alcohol-test touchpoint this day — missing a check-in or check-out scan.",
-      ...gps,
+      missingPreTest, missingPostTest, startGapMinutes: startGap(checkIn), ...raw, ...gps,
     };
   }
 
@@ -132,11 +194,14 @@ export function computeAttendanceDay(
         checkOutAt,
         vehiclesUsed,
         flagReason: "Driving detected outside the check-in/check-out window — confirm who was driving.",
-        ...gps,
+        missingPreTest: false, missingPostTest: false, startGapMinutes: startGap(checkInAt), ...raw, ...gps,
       };
     }
 
-    return { status: "COMPLETE", checkInAt, checkOutAt, vehiclesUsed, flagReason: null, ...gps };
+    return {
+      status: "COMPLETE", checkInAt, checkOutAt, vehiclesUsed, flagReason: null,
+      missingPreTest: false, missingPostTest: false, startGapMinutes: startGap(checkInAt), ...raw, ...gps,
+    };
   }
 
   // 0 alcohol clusters but driving happened, or some other odd shape.
@@ -147,7 +212,7 @@ export function computeAttendanceDay(
       checkOutAt: null,
       vehiclesUsed,
       flagReason: "Driving detected with no alcohol-test record at all this day.",
-      ...gps,
+      missingPreTest: true, missingPostTest: true, startGapMinutes: null, ...raw, ...gps,
     };
   }
 
@@ -157,6 +222,6 @@ export function computeAttendanceDay(
     checkOutAt: clusters[clusters.length - 1][0].checkinAt,
     vehiclesUsed,
     flagReason: `${clusters.length} touchpoints logged — needs manual review.`,
-    ...gps,
+    missingPreTest: false, missingPostTest: false, startGapMinutes: startGap(clusters[0][0].checkinAt), ...raw, ...gps,
   };
 }
