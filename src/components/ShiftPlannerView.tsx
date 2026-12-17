@@ -12,9 +12,15 @@ const weekdayShort = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZo
 
 type Tool = "CLEAR" | ShiftPlanCode;
 type Cell = { employeeId: string; date: string };
+type Selection = { r1: number; c1: number; r2: number; c2: number };
+type Clipboard = { rows: number; cols: number; codes: (ShiftPlanCode | null)[][] };
 
 function cellKey(c: Cell) {
   return `${c.employeeId}\u0000${c.date}`;
+}
+
+function normalize(sel: Selection): Selection {
+  return { r1: Math.min(sel.r1, sel.r2), r2: Math.max(sel.r1, sel.r2), c1: Math.min(sel.c1, sel.c2), c2: Math.max(sel.c1, sel.c2) };
 }
 
 export default function ShiftPlannerView({ currentMonth }: { currentMonth: string }) {
@@ -41,6 +47,21 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
   const pending = useRef<Map<string, ShiftPlanCode | null>>(new Map());
   const tableRef = useRef<HTMLTableElement>(null);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Selecting (drag with no tool picked) marks a block of cells to copy
+  // from; pasting replicates that block's shape starting at whatever
+  // single cell (or block) is selected afterwards — same employee or a
+  // different one, same date or not.
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const selecting = useRef(false);
+  const clipboard = useRef<Clipboard | null>(null);
+  const [hasClipboard, setHasClipboard] = useState(false);
+
+  useEffect(() => {
+    setSelection(null);
+    clipboard.current = null;
+    setHasClipboard(false);
+  }, [month, search, selectedSites]);
 
   const days = useMemo(() => daysInPlannerMonth(month), [month]);
   const employees = useMemo(() => {
@@ -71,8 +92,7 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
     }).catch(() => setSaveError("Could not save. Reload and try again."));
   }, [operator]);
 
-  function applyTool(cell: Cell) {
-    const code = tool === "CLEAR" ? null : (tool ?? null);
+  function applyCode(cell: Cell, code: ShiftPlanCode | null) {
     setEntries((prev) => {
       const employeeEntries = { ...(prev[cell.employeeId] ?? {}) };
       if (code === null) delete employeeEntries[cell.date];
@@ -84,36 +104,53 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
     flushTimer.current = setTimeout(flush, 600);
   }
 
-  function cellFromPoint(x: number, y: number): Cell | null {
+  function applyTool(cell: Cell) {
+    applyCode(cell, tool === "CLEAR" ? null : (tool ?? null));
+  }
+
+  function cellFromPoint(x: number, y: number): (Cell & { r: number; c: number }) | null {
     const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-employee][data-date]");
     if (!el) return null;
-    return { employeeId: el.dataset.employee!, date: el.dataset.date! };
+    return { employeeId: el.dataset.employee!, date: el.dataset.date!, r: Number(el.dataset.row), c: Number(el.dataset.col) };
   }
 
   function startPaint(event: React.PointerEvent) {
-    if (!editing || !tool || !operator.trim()) return;
+    if (!editing) return;
     const cell = cellFromPoint(event.clientX, event.clientY);
     if (!cell) return;
     event.preventDefault();
-    painting.current = true;
-    paintedThisStroke.current = new Set([cellKey(cell)]);
-    applyTool(cell);
+    if (tool) {
+      if (!operator.trim()) return;
+      painting.current = true;
+      paintedThisStroke.current = new Set([cellKey(cell)]);
+      applyTool(cell);
+    } else {
+      selecting.current = true;
+      setSelection({ r1: cell.r, c1: cell.c, r2: cell.r, c2: cell.c });
+    }
   }
 
   function movePaint(event: React.PointerEvent) {
-    if (!painting.current) return;
-    const cell = cellFromPoint(event.clientX, event.clientY);
-    if (!cell) return;
-    const key = cellKey(cell);
-    if (paintedThisStroke.current.has(key)) return;
-    paintedThisStroke.current.add(key);
-    applyTool(cell);
+    if (painting.current) {
+      const cell = cellFromPoint(event.clientX, event.clientY);
+      if (!cell) return;
+      const key = cellKey(cell);
+      if (paintedThisStroke.current.has(key)) return;
+      paintedThisStroke.current.add(key);
+      applyTool(cell);
+    } else if (selecting.current) {
+      const cell = cellFromPoint(event.clientX, event.clientY);
+      if (!cell) return;
+      setSelection((prev) => prev && { ...prev, r2: cell.r, c2: cell.c });
+    }
   }
 
   function endPaint() {
-    if (!painting.current) return;
-    painting.current = false;
-    flush();
+    if (painting.current) {
+      painting.current = false;
+      flush();
+    }
+    selecting.current = false;
   }
 
   useEffect(() => {
@@ -121,6 +158,48 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
     return () => document.removeEventListener("pointerup", endPaint);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flush]);
+
+  const copySelection = useCallback(() => {
+    if (!selection) return;
+    const { r1, c1, r2, c2 } = normalize(selection);
+    const codes: (ShiftPlanCode | null)[][] = [];
+    for (let r = r1; r <= r2; r++) {
+      const emp = employees[r];
+      const row: (ShiftPlanCode | null)[] = [];
+      for (let c = c1; c <= c2; c++) row.push(emp ? (entries[emp.id]?.[days[c]] ?? null) : null);
+      codes.push(row);
+    }
+    clipboard.current = { rows: r2 - r1 + 1, cols: c2 - c1 + 1, codes };
+    setHasClipboard(true);
+  }, [selection, employees, entries, days]);
+
+  const pasteClipboard = useCallback(() => {
+    const clip = clipboard.current;
+    if (!clip || !selection || !operator.trim()) return;
+    const { r1, c1 } = normalize(selection);
+    for (let dr = 0; dr < clip.rows; dr++) {
+      const emp = employees[r1 + dr];
+      if (!emp) continue;
+      for (let dc = 0; dc < clip.cols; dc++) {
+        const date = days[c1 + dc];
+        if (!date) continue;
+        applyCode({ employeeId: emp.id, date }, clip.codes[dr][dc]);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selection, employees, days, operator]);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!editing || !(event.ctrlKey || event.metaKey)) return;
+      const target = event.target as HTMLElement;
+      if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return;
+      if (event.key === "c") { event.preventDefault(); copySelection(); }
+      else if (event.key === "v") { event.preventDefault(); pasteClipboard(); }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [editing, copySelection, pasteClipboard]);
 
   const toneByCode = Object.fromEntries(shiftPlanCodes.map((c) => [c.code, c.tone]));
 
@@ -149,28 +228,38 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
-        <button type="button" aria-pressed={editing} onClick={() => { setEditing((v) => !v); if (editing) setTool(null); }}
+        <button type="button" aria-pressed={editing} onClick={() => { setEditing((v) => !v); if (editing) { setTool(null); setSelection(null); } }}
           className={`h-9 rounded-md px-3 text-sm font-semibold ${editing ? "bg-blue-600 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}>
           {editing ? "Editing: On" : "Editing: Off"}
         </button>
         <span className="mx-1 h-6 w-px bg-slate-300" aria-hidden="true" />
-        <button type="button" disabled={!editing} aria-pressed={tool === "CLEAR"} onClick={() => setTool(tool === "CLEAR" ? null : "CLEAR")}
+        <button type="button" disabled={!editing} aria-pressed={tool === "CLEAR"} onClick={() => { setTool(tool === "CLEAR" ? null : "CLEAR"); setSelection(null); }}
           className={`h-9 rounded-md border px-3 text-sm font-semibold disabled:opacity-40 ${tool === "CLEAR" ? "border-slate-700 bg-slate-700 text-white" : "border-slate-300 bg-white text-slate-700 enabled:hover:bg-slate-100"}`}>
           Clear
         </button>
         {shiftPlanCodes.map(({ code, label, tone }) => (
-          <button key={code} type="button" disabled={!editing} title={label} aria-pressed={tool === code} onClick={() => setTool(tool === code ? null : code)}
+          <button key={code} type="button" disabled={!editing} title={label} aria-pressed={tool === code} onClick={() => { setTool(tool === code ? null : code); setSelection(null); }}
             className={`h-9 rounded-md border px-3 text-sm font-semibold disabled:opacity-40 ${tool === code ? "border-slate-900 ring-2 ring-slate-900" : "border-slate-300 enabled:hover:brightness-95"} ${tone}`}>
             {code}
           </button>
         ))}
+        <span className="mx-1 h-6 w-px bg-slate-300" aria-hidden="true" />
+        <button type="button" disabled={!editing || !selection} onClick={() => { setTool(null); copySelection(); }}
+          className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 enabled:hover:bg-slate-100 disabled:opacity-40">
+          Copy
+        </button>
+        <button type="button" disabled={!editing || !hasClipboard || !selection || !operator.trim()} onClick={() => { setTool(null); pasteClipboard(); }}
+          className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 enabled:hover:bg-slate-100 disabled:opacity-40">
+          Paste{hasClipboard ? ` (${clipboard.current?.rows ?? 0}×${clipboard.current?.cols ?? 0})` : ""}
+        </button>
         {editing && !operator.trim() && <span className="text-xs font-medium text-amber-700">Enter your name to start editing.</span>}
-        {editing && operator.trim() && !tool && <span className="text-xs text-slate-500">Pick a tool, then click or drag across cells.</span>}
+        {editing && operator.trim() && !tool && !selection && <span className="text-xs text-slate-500">Pick a tool and drag to paint, or drag with no tool to select cells to copy.</span>}
+        {editing && selection && <span className="text-xs text-slate-500">Selected — Copy (Ctrl+C), then select a cell and Paste (Ctrl+V).</span>}
         {saveError && <span role="alert" className="text-xs font-semibold text-rose-700">{saveError}</span>}
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-slate-200 bg-white"
-        onPointerDown={startPaint} onPointerMove={movePaint} style={{ touchAction: editing && tool ? "none" : undefined }}>
+        onPointerDown={startPaint} onPointerMove={movePaint} style={{ touchAction: editing ? "none" : undefined }}>
         <table ref={tableRef} className="w-full table-fixed border-separate border-spacing-0 text-xs select-none">
           <colgroup>
             <col className="w-40" />
@@ -194,18 +283,20 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
             </tr>
           </thead>
           <tbody>
-            {employees.map((employee) => (
+            {employees.map((employee, r) => (
               <tr key={employee.id} className="h-9 hover:bg-slate-50">
                 <th scope="row" className="sticky left-0 z-10 border-b border-r border-slate-100 bg-white px-2 text-left font-normal">
                   <div className="truncate text-xs font-semibold text-slate-900" title={employee.name}>{employee.name}</div>
                   <div className="truncate text-[10px] text-slate-500">{employee.id}</div>
                 </th>
                 <td className="sticky left-40 z-10 border-b border-r border-slate-100 bg-white px-1 text-slate-600">{employee.site ?? "—"}</td>
-                {days.map((date) => {
+                {days.map((date, c) => {
                   const code = entries[employee.id]?.[date];
+                  const sel = selection && normalize(selection);
+                  const selected = sel && r >= sel.r1 && r <= sel.r2 && c >= sel.c1 && c <= sel.c2;
                   return (
-                    <td key={date} data-employee={employee.id} data-date={date}
-                      className={`border-b border-slate-100 text-center align-middle ${editing && tool ? "cursor-pointer" : ""} ${code ? toneByCode[code] : ""}`}>
+                    <td key={date} data-employee={employee.id} data-date={date} data-row={r} data-col={c}
+                      className={`border-b border-slate-100 text-center align-middle ${editing ? "cursor-pointer" : ""} ${code ? toneByCode[code] : ""} ${selected ? "outline outline-2 -outline-offset-2 outline-blue-600 bg-blue-50/60" : ""}`}>
                       {code ?? ""}
                     </td>
                   );
