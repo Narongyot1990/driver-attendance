@@ -18,6 +18,9 @@ export type CalendarDay = {
   gpsLast: Date | null;
   lastTenkoAt: Date | null;
   shift: ShiftStatus;
+  testsCount: number;
+  dtcSessionsCount: number;
+  startGapMinutes: number | null;
 };
 export type DayDetail = {
   title: string;
@@ -73,6 +76,9 @@ export function buildMonthCalendar(
       gpsLast: row?.lastDtcEndAt ?? null,
       lastTenkoAt: row?.lastTenkoAt ?? null,
       shift: row?.shift ?? resolveShiftStatus("UNKNOWN"),
+      testsCount: row?.testsCount ?? 0,
+      dtcSessionsCount: row?.dtcSessionsCount ?? 0,
+      startGapMinutes: row?.startGapMinutes ?? null,
     });
   }
   return days;

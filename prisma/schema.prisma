@@ -9,7 +9,7 @@ generator client {
 
 datasource db {
   provider = "mongodb"
-  url      = env("MONGODB_URI")
+  url      = env("FLS_MONGODB_URI")
 }
 
 // ---------------------------------------------------------------------------

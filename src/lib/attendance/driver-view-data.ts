@@ -1,19 +1,22 @@
 import { sumIncentiveUnits, type IncentiveType } from "@/lib/incentives";
-import type { AlcoholScan, DrivingSession } from "./compute";
+import { getAttendanceMinutes, isValidDtcSession, type AlcoholScan, type DrivingSession } from "./compute";
 import type { AttendanceMonth } from "./month";
 import type { LiveAttendanceDay } from "./queries";
 import { buildMonthCalendar, buildDayDetail, leadingBlankCount } from "./view-model";
 import type { ShiftConfirmationHistory } from "./shift-confirmations";
+import { toDateStr } from "@/lib/date";
 
 const monthLabelFormat = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "Asia/Bangkok" });
 
-export function buildDriverAttendanceView(month: AttendanceMonth, employee: { firstName: string; lastName: string }, {
+type IncentiveRow = { workDate: string; paymentType: IncentiveType; qty: number; jobReason: string | null };
+
+export function buildDriverAttendanceView(month: AttendanceMonth, employee: { firstName: string; lastName: string; nationalId: string | null; siteCode: string | null }, {
   attendanceDays, alcoholTests, gpsSessions, incentiveReport, confirmationHistory, tenkoAvailable,
 }: {
   attendanceDays: LiveAttendanceDay[];
   alcoholTests: AlcoholScan[];
   gpsSessions: DrivingSession[];
-  incentiveReport: { rows: { workDate: string; paymentType: IncentiveType; qty: number }[]; coverageConfirmed: boolean };
+  incentiveReport: { rows: IncentiveRow[]; coverageConfirmed: boolean };
   confirmationHistory: Record<string, ShiftConfirmationHistory>;
   tenkoAvailable: boolean;
 }) {
@@ -47,9 +50,40 @@ export function buildDriverAttendanceView(month: AttendanceMonth, employee: { fi
       history: saved?.history ?? [],
     }];
   }));
+  // Monthly evidence summary (the reference's "Monthly evidence summary"
+  // KPI row): raw source counts, never inferred attendance — a day with
+  // no test is not a missed test without a verified schedule, so this is
+  // read as a clarification input, not a compliance figure.
+  const testedDates = new Set(alcoholTests.map((t) => toDateStr(t.checkinAt)));
+  const nonZeroReadings = alcoholTests.filter((t) => t.alcState !== 0 || t.alcoholValue > 0).length;
+  const dtcSessionsCount = gpsSessions.filter(isValidDtcSession).length;
+  const dtcSessionTotalMinutes = attendanceDays.reduce((sum, day) => sum + (day.dtcTotalMinutes ?? 0), 0);
+  const candidateAttendanceTotalMinutes = attendanceDays.reduce((sum, day) => sum + (getAttendanceMinutes(day) ?? 0), 0);
+  const noTestDatesObserved = days.filter((day) => day.status !== "FUTURE" && day.testsCount === 0).length;
+  const monthEvidence = {
+    testsCount: alcoholTests.length,
+    testedDates: testedDates.size,
+    noTestDatesObserved,
+    nonZeroReadings,
+    dtcSessionsCount,
+    dtcSessionTotalMinutes,
+    candidateWindows: attendanceDays.length,
+    candidateAttendanceTotalMinutes,
+  };
+
+  // Monthly payment register, original rows — every entry as reported,
+  // not just the summarized unit counts above (the reference's "Monthly
+  // payment register · original rows").
+  const paymentRegisterRows = incentiveReport.rows
+    .toSorted((a, b) => a.workDate.localeCompare(b.workDate))
+    .map((row) => ({ date: row.workDate, paymentType: row.paymentType, qty: row.qty, jobReason: row.jobReason }));
+
+  const dtcLinkStatus = employee.nationalId ? "linked" as const : "unmapped" as const;
+
   return {
-    firstName: employee.firstName, lastName: employee.lastName,
+    firstName: employee.firstName, lastName: employee.lastName, siteCode: employee.siteCode,
     days, detailsByDate, incentivesByDate, shiftByDate, tenkoAvailable,
+    monthEvidence, paymentRegisterRows, dtcLinkStatus,
     leadingBlanks: leadingBlankCount(year, monthNumber),
     monthLabel: monthLabelFormat.format(month.start),
     defaultSelected: Number((month.isCurrent ? today : attendanceDays.at(-1)?.date)?.slice(-2) ?? 1),

@@ -312,7 +312,7 @@ export async function readIncentiveMonth(month: string, employeeId?: string, db:
     const confirmedSites = new Set(scoped.filter(({ coveredMonths }) => coveredMonths.includes(month)).map(({ siteCode }) => siteCode));
     const rows = await tx.incentiveEntry.findMany({
       where: { importId: { in: importIds }, workDate: { startsWith: `${month}-` }, employeeId, voided: false },
-      select: { employeeId: true, workDate: true, paymentType: true, qty: true },
+      select: { employeeId: true, workDate: true, paymentType: true, qty: true, jobReason: true },
     });
     return {
       coverageForSite: (site: string | null) => legacy?.coveredMonths.includes(month) || confirmedSites.has(site),

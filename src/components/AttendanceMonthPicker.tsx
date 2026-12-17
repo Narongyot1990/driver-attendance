@@ -4,11 +4,12 @@ import Form from "next/form";
 import { NavigationLabel } from "./NavigationLink";
 import { usePendingNavigation } from "./AppNavigation";
 
-export default function AttendanceMonthPicker({ path, month, currentMonth, compact = false }: {
+export default function AttendanceMonthPicker({ path, month, currentMonth, compact = false, showSubmit = true }: {
   path: string;
   month: string;
   currentMonth: string;
   compact?: boolean;
+  showSubmit?: boolean;
 }) {
   const { pending, navigate } = usePendingNavigation();
   return (
@@ -38,14 +39,14 @@ export default function AttendanceMonthPicker({ path, month, currentMonth, compa
           className="h-9 w-41 min-w-0 max-w-full rounded-lg border border-gray-300 bg-white px-2.5 text-sm text-gray-900"
         />
       </label>
-      <button
+      {showSubmit && <button
         type="submit"
         disabled={pending}
         aria-busy={pending || undefined}
         className="h-9 shrink-0 rounded-lg bg-gray-900 px-3 text-sm font-semibold text-white enabled:hover:bg-gray-700 disabled:cursor-progress disabled:opacity-70"
       >
         <NavigationLabel pending={pending}>View month</NavigationLabel>
-      </button>
+      </button>}
     </Form>
   );
 }

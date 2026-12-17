@@ -5,7 +5,8 @@ import { PrismaClient } from "@prisma/client";
 // empty db name. Default it to "attendance" when the URI doesn't specify
 // one, instead of requiring everyone to hand-edit the integration's URI.
 function resolvedDatabaseUrl(): string | undefined {
-  const raw = process.env.MONGODB_URI;
+  const raw = process.env.FLS_MONGODB_URI ||
+    (process.env.VERCEL_ENV === "preview" ? process.env.MONGODB_URI : undefined);
   if (!raw) return raw;
 
   try {

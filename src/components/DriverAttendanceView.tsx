@@ -20,25 +20,28 @@ export default function DriverAttendanceView({ id, month, currentMonth, backHref
   const query = useActivePageData(driverAttendanceQuery(client, id, month));
   const data = query.data;
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-3 py-4 sm:px-6 sm:py-6">
-      <NavigationLink href={backHref} prefetch className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-700">
+    <main className="mx-auto flex w-full max-w-[92rem] flex-col gap-2.5 px-3 py-3 sm:px-4 lg:px-5 2xl:max-w-none 2xl:gap-3 2xl:px-7">
+      <NavigationLink href={backHref} prefetch className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-blue-900">
         &larr; Back to all drivers
       </NavigationLink>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gray-200 text-xs font-bold text-gray-600">
+          <div aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xs font-bold text-blue-900">
             {`${data?.firstName[0] ?? ""}${data?.lastName[0] ?? ""}`.toUpperCase()}
           </div>
           <div>
             {data && <h1 className="text-lg leading-tight font-bold wrap-anywhere text-gray-900 sm:text-xl">{data.firstName} {data.lastName}</h1>}
-            <div className="text-xs text-gray-500">{id}</div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+              <span>{id}</span>
+              {data?.siteCode && <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700">{data.siteCode}</span>}
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <AttendanceMonthPicker path={`/drivers/${encodeURIComponent(id)}`} month={month} currentMonth={currentMonth} compact />
+          <AttendanceMonthPicker path={`/drivers/${encodeURIComponent(id)}`} month={month} currentMonth={currentMonth} compact showSubmit={false} />
           <PullDataControl query={query} />
         </div>
-      </div>
+      </header>
       {!data ? query.isFetching ? <PageLoading label="Loading driver attendance" /> :
         <p role="alert" className="text-sm text-slate-700">{query.error && "status" in query.error && query.error.status === 404 ? "Driver not found." : "Driver attendance is unavailable. Try Pull data again."}</p> : (
         <>
@@ -56,6 +59,8 @@ export default function DriverAttendanceView({ id, month, currentMonth, backHref
             incentivesByDate={data.incentivesByDate} leadingBlanks={data.leadingBlanks}
             defaultSelected={selectedDate ? Number(selectedDate.slice(-2)) : data.defaultSelected}
             todayDate={data.todayDate} employeeId={id} monthKey={month} shiftByDate={data.shiftByDate}
+            monthEvidence={data.monthEvidence} paymentRegisterRows={data.paymentRegisterRows ?? []} dtcLinkStatus={data.dtcLinkStatus}
+            tenkoAvailable={data.tenkoAvailable}
             onShiftSaved={() => void query.refetch()} />
         </>
       )}

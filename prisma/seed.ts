@@ -1,23 +1,7 @@
 import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
-
-// Same fix as src/lib/prisma.ts: the Atlas integration's URI has no
-// database name in the path, which Mongo rejects outright.
-function resolvedDatabaseUrl(): string | undefined {
-  const raw = process.env.MONGODB_URI;
-  if (!raw) return raw;
-  try {
-    const url = new URL(raw);
-    if (!url.pathname || url.pathname === "/") url.pathname = "/attendance";
-    return url.toString();
-  } catch {
-    return raw;
-  }
-}
-
-const prisma = new PrismaClient({ datasources: { db: { url: resolvedDatabaseUrl() } } });
+import { prisma } from "../src/lib/prisma";
 
 // Real employee data (names, national IDs, driver card ids) is NOT
 // committed to source control — this repo is public, and those are real
