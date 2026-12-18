@@ -7,7 +7,6 @@ import { todayBangkok } from "@/lib/date";
 import { daysInPlannerMonth, shiftPlanCodes, type ShiftPlanCode } from "@/lib/shift-planner";
 import type { ShiftPlannerData } from "@/lib/shift-planner-data";
 import { OverviewMultiSelect } from "./DriverOverviewTable";
-import DriverOrderModal from "./DriverOrderModal";
 
 const field = "h-9 rounded-md border border-slate-300 bg-white px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
 const weekdayShort = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Asia/Bangkok" });
@@ -43,7 +42,8 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
   const [search, setSearch] = useState("");
   const [selectedSites, setSelectedSites] = useState<string[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [orderSite, setOrderSite] = useState<string | null>(null);
+  const [dragEmployeeId, setDragEmployeeId] = useState<string | null>(null);
+  const [dragOverEmployeeId, setDragOverEmployeeId] = useState<string | null>(null);
 
   const painting = useRef(false);
   const paintedThisStroke = useRef(new Set<string>());
@@ -192,6 +192,57 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selection, employees, days, operator]);
 
+  // Drag-to-reorder: the handle next to a driver's name is only draggable
+  // while Editing is on. A drop is only honored onto another row in the
+  // *same* CPO — sortIndex ordering only ever means anything within one
+  // site, so cross-site drops are simply rejected (dragOver never calls
+  // preventDefault for them, which is also what gives the browser's own
+  // "not allowed" cursor for free).
+  function handleDragStart(employeeId: string) {
+    setDragEmployeeId(employeeId);
+  }
+
+  function handleDragOver(event: React.DragEvent, targetEmployee: ShiftPlannerData["employees"][number]) {
+    const dragEmployee = data?.employees.find((e) => e.id === dragEmployeeId);
+    if (!dragEmployee || !dragEmployee.site || dragEmployee.site !== targetEmployee.site) return;
+    event.preventDefault();
+    setDragOverEmployeeId(targetEmployee.id);
+  }
+
+  function handleDrop(targetEmployee: ShiftPlannerData["employees"][number]) {
+    const dragId = dragEmployeeId;
+    setDragEmployeeId(null);
+    setDragOverEmployeeId(null);
+    const current = data?.employees;
+    if (!dragId || !current || dragId === targetEmployee.id) return;
+    const dragEmployee = current.find((e) => e.id === dragId);
+    const site = dragEmployee?.site;
+    if (!dragEmployee || !site || site !== targetEmployee.site) return;
+
+    const siteIds = current.filter((e) => e.site === site).map((e) => e.id);
+    const fromIndex = siteIds.indexOf(dragId);
+    const toIndex = siteIds.indexOf(targetEmployee.id);
+    const reorderedSiteIds = [...siteIds];
+    reorderedSiteIds.splice(fromIndex, 1);
+    reorderedSiteIds.splice(toIndex, 0, dragId);
+
+    // Rebuild the full list, substituting this site's block with its new
+    // order and leaving every other site's rows exactly where they were.
+    let cursor = 0;
+    const bySiteId = new Map(reorderedSiteIds.map((id, index) => [id, index]));
+    const reordered = current.filter((e) => e.site === site).slice().sort((a, b) => bySiteId.get(a.id)! - bySiteId.get(b.id)!);
+    const result = current.map((e) => (e.site === site ? reordered[cursor++] : e));
+    client.setQueryData<ShiftPlannerData>(queryKey, (old) => old && { ...old, employees: result });
+
+    void fetch("/api/employee-order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ site, employeeIds: reorderedSiteIds }),
+    }).then(async (response) => {
+      if (!response.ok) setSaveError("Could not save the new driver order. Reload and try again.");
+    }).catch(() => setSaveError("Could not save the new driver order. Reload and try again."));
+  }
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (!editing || !(event.ctrlKey || event.metaKey)) return;
@@ -234,79 +285,56 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
   const today = todayBangkok();
 
   return (
-    <main className="flex h-dvh min-h-0 w-full flex-col gap-3 overflow-hidden px-3 py-3 sm:px-5 sm:py-4">
-      <div className="flex shrink-0 flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-bold text-slate-950">Shift Planner</h1>
-          <p className="text-xs text-slate-500">Forward-looking roster — planned intent, not actual attendance.</p>
-        </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-            Month
-            <input type="month" value={month} onChange={(event) => event.target.value && setMonth(event.target.value)} className={field} />
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-            Your name (required to save)
-            <input type="text" value={operator} onChange={(event) => setOperator(event.target.value)} placeholder="Reviewer name" className={`${field} w-40`} />
-          </label>
+    <main className="flex h-dvh min-h-0 w-full flex-col gap-1.5 overflow-hidden px-3 py-2 sm:px-5 sm:py-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <h1 className="text-base font-bold whitespace-nowrap text-slate-950">Shift Planner</h1>
+        <span className="hidden text-xs text-slate-500 sm:inline">Forward-looking roster — planned intent, not actual attendance.</span>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <input type="month" aria-label="Month" value={month} onChange={(event) => event.target.value && setMonth(event.target.value)} className={field} />
+          <input type="text" aria-label="Your name (required to save)" value={operator} onChange={(event) => setOperator(event.target.value)} placeholder="Your name (to save)" className={`${field} w-36`} />
           <OverviewMultiSelect label="CPO" allLabel="All CPOs" options={data?.sites ?? []} selected={selectedSites} onChange={setSelectedSites} />
-          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-            Search
-            <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name / FLS ID" className={`${field} w-40`} />
-          </label>
-          <button type="button" disabled={selectedSites.length !== 1} title={selectedSites.length === 1 ? undefined : "Select exactly one CPO to reorder its drivers."}
-            onClick={() => setOrderSite(selectedSites[0])}
-            className="h-9 self-end rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 enabled:hover:bg-slate-100 disabled:opacity-40">
-            Reorder drivers
-          </button>
+          <input type="search" aria-label="Search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name / FLS ID" className={`${field} w-32`} />
         </div>
       </div>
-      {orderSite && <DriverOrderModal site={orderSite} onClose={() => setOrderSite(null)}
-        onSaved={() => client.invalidateQueries({ queryKey })} />}
 
-      <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
         <button type="button" aria-pressed={editing} onClick={() => { setEditing((v) => !v); if (editing) { setTool(null); setSelection(null); } }}
-          className={`h-9 rounded-md px-3 text-sm font-semibold ${editing ? "bg-blue-600 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}>
+          className={`h-8 rounded-md px-2.5 text-sm font-semibold ${editing ? "bg-blue-600 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}>
           {editing ? "Editing: On" : "Editing: Off"}
         </button>
-        <span className="mx-1 h-6 w-px bg-slate-300" aria-hidden="true" />
+        <span className="h-6 w-px bg-slate-300" aria-hidden="true" />
         <button type="button" disabled={!editing} aria-pressed={tool === "CLEAR"} onClick={() => { setTool(tool === "CLEAR" ? null : "CLEAR"); setSelection(null); }}
-          className={`h-9 rounded-md border px-3 text-sm font-semibold disabled:opacity-40 ${tool === "CLEAR" ? "border-slate-700 bg-slate-700 text-white" : "border-slate-300 bg-white text-slate-700 enabled:hover:bg-slate-100"}`}>
+          className={`h-8 rounded-md border px-2.5 text-sm font-semibold disabled:opacity-40 ${tool === "CLEAR" ? "border-slate-700 bg-slate-700 text-white" : "border-slate-300 bg-white text-slate-700 enabled:hover:bg-slate-100"}`}>
           Clear
         </button>
         {shiftPlanCodes.map(({ code, label, tone }) => (
           <button key={code} type="button" disabled={!editing} title={label} aria-pressed={tool === code} onClick={() => { setTool(tool === code ? null : code); setSelection(null); }}
-            className={`h-9 rounded-md border px-3 text-sm font-semibold disabled:opacity-40 ${tool === code ? "border-slate-900 ring-2 ring-slate-900" : "border-slate-300 enabled:hover:brightness-95"} ${tone}`}>
+            className={`h-8 rounded-md border px-2.5 text-sm font-semibold disabled:opacity-40 ${tool === code ? "border-slate-900 ring-2 ring-slate-900" : "border-slate-300 enabled:hover:brightness-95"} ${tone}`}>
             {code}
           </button>
         ))}
-        <span className="mx-1 h-6 w-px bg-slate-300" aria-hidden="true" />
+        <span className="h-6 w-px bg-slate-300" aria-hidden="true" />
         <button type="button" disabled={!editing || !selection} onClick={() => { setTool(null); copySelection(); }}
-          className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 enabled:hover:bg-slate-100 disabled:opacity-40">
+          className="h-8 rounded-md border border-slate-300 bg-white px-2.5 text-sm font-semibold text-slate-700 enabled:hover:bg-slate-100 disabled:opacity-40">
           Copy
         </button>
         <button type="button" disabled={!editing || !hasClipboard || !selection || !operator.trim()} onClick={() => { setTool(null); pasteClipboard(); }}
-          className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 enabled:hover:bg-slate-100 disabled:opacity-40">
+          className="h-8 rounded-md border border-slate-300 bg-white px-2.5 text-sm font-semibold text-slate-700 enabled:hover:bg-slate-100 disabled:opacity-40">
           Paste{hasClipboard ? ` (${clipboard.current?.rows ?? 0}×${clipboard.current?.cols ?? 0})` : ""}
         </button>
+        <span className="h-6 w-px bg-slate-300" aria-hidden="true" />
+        <div className="flex flex-wrap gap-1">
+          {shiftPlanCodes.map(({ code, tone }) => (
+            <span key={code} title={shiftPlanCodes.find((c) => c.code === code)?.label} className={`inline-flex rounded px-1.5 py-0.5 text-[11px] font-semibold ${tone}`}>{code}</span>
+          ))}
+        </div>
         {editing && !operator.trim() && <span className="text-xs font-medium text-amber-700">Enter your name to start editing.</span>}
-        {editing && operator.trim() && !tool && !selection && <span className="text-xs text-slate-500">Pick a tool and drag to paint, or drag with no tool to select cells to copy.</span>}
+        {editing && operator.trim() && !tool && !selection && <span className="text-xs text-slate-500">Pick a tool and drag to paint, or drag with no tool to select cells to copy. Drag the ⠿ handle to reorder a driver within its CPO.</span>}
         {editing && selection && <span className="text-xs text-slate-500">Selected — Copy (Ctrl+C), then select a cell and Paste (Ctrl+V).</span>}
         {saveError && <span role="alert" className="text-xs font-semibold text-rose-700">{saveError}</span>}
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 rounded-t-lg border border-b-0 border-slate-200 bg-white p-3">
-        <div>
-          <h2 className="font-bold text-slate-950">Daily staffing overview</h2>
-          <p className="text-xs text-slate-500">Summary rows stay above the driver roster; recalculate from the selected CPO.</p>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {shiftPlanCodes.map(({ code, label, tone }) => (
-            <span key={code} className={`inline-flex rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${tone}`}>{code} · {label}</span>
-          ))}
-        </div>
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto rounded-b-lg border border-slate-200 bg-white"
+      <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-slate-200 bg-white"
         onPointerDown={startPaint} onPointerMove={movePaint} style={{ touchAction: editing ? "none" : undefined }}>
         <table ref={tableRef} className="w-full table-fixed border-separate border-spacing-0 text-xs select-none">
           <colgroup>
@@ -355,13 +383,29 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
             })}
           </thead>
           <tbody>
-            {employees.map((employee, r) => (
-              <tr key={employee.id} className="h-9 hover:bg-slate-50">
-                <th scope="row" className="sticky left-0 z-10 border-b border-r border-slate-100 bg-white px-2 text-left font-normal">
-                  <div className="truncate text-xs font-semibold text-slate-900" title={employee.name}>{employee.name}</div>
-                  <div className="truncate text-[10px] text-slate-500">{employee.id}</div>
+            {employees.map((employee, r) => {
+              const isNewSiteGroup = r > 0 && employees[r - 1].site !== employee.site;
+              const dropTarget = dragOverEmployeeId === employee.id;
+              return (
+              <tr key={employee.id} className={`group h-9 hover:bg-slate-50 ${isNewSiteGroup ? "border-t-2 border-t-slate-300" : ""}`}
+                onDragOver={(event) => handleDragOver(event, employee)}
+                onDrop={(event) => { event.preventDefault(); handleDrop(employee); }}
+                onDragLeave={() => setDragOverEmployeeId((id) => (id === employee.id ? null : id))}>
+                <th scope="row" className={`sticky left-0 z-10 border-b border-r border-slate-100 bg-white px-2 text-left font-normal ${dropTarget ? "outline outline-2 -outline-offset-2 outline-blue-600" : ""}`}>
+                  <div className="flex items-center gap-1">
+                    {editing && (
+                      <span draggable title="Drag to reorder within this CPO" aria-hidden="true"
+                        onDragStart={() => handleDragStart(employee.id)}
+                        onDragEnd={() => { setDragEmployeeId(null); setDragOverEmployeeId(null); }}
+                        className="shrink-0 cursor-grab text-sm text-slate-300 opacity-0 group-hover:opacity-100 active:cursor-grabbing">⠿</span>
+                    )}
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-semibold text-slate-900" title={employee.name}>{employee.name}</div>
+                      <div className="truncate text-[10px] text-slate-500">{employee.id}</div>
+                    </div>
+                  </div>
                 </th>
-                <td className="sticky left-40 z-10 border-b border-r border-slate-100 bg-white px-1 text-slate-600">{employee.site ?? "—"}</td>
+                <td className={`sticky left-40 z-10 border-b border-r border-slate-100 bg-white px-1 text-slate-600 ${dropTarget ? "outline outline-2 -outline-offset-2 outline-blue-600" : ""}`}>{employee.site ?? "—"}</td>
                 {days.map((date, c) => {
                   const code = entries[employee.id]?.[date];
                   const sel = selection && normalize(selection);
@@ -375,7 +419,8 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
                   );
                 })}
               </tr>
-            ))}
+              );
+            })}
             {employees.length === 0 && (
               <tr><td colSpan={2 + days.length} className="p-3 text-center text-slate-500">{query.isFetching ? "Loading…" : "No drivers match the selection."}</td></tr>
             )}
