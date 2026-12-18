@@ -14,9 +14,15 @@ export async function readEmployeeOrder(site: string): Promise<OrderedEmployee[]
 // Scoped to one CPO at a time: sortIndex is a single global field per
 // employee, but it is only ever compared against other employees in the
 // same siteCode, so two different sites reusing the same index values
-// never collide.
-export async function saveEmployeeOrder(site: string, employeeIds: string[]): Promise<void> {
-  const matches = await prisma.employee.findMany({ where: { id: { in: employeeIds }, siteCode: site }, select: { id: true } });
+// never collide. site is null for the "Unassigned" group — drivers with
+// no CPO yet can still be reordered against each other.
+export async function saveEmployeeOrder(site: string | null, employeeIds: string[]): Promise<void> {
+  // On MongoDB, siteCode: null only matches a field explicitly set to
+  // null — some employees have the field entirely unset instead, which
+  // Prisma treats as distinct (isSet: false). "Unassigned" must catch both,
+  // or this silently matches zero rows and saves nothing.
+  const siteFilter = site === null ? { OR: [{ siteCode: null }, { siteCode: { isSet: false } }] } : { siteCode: site };
+  const matches = await prisma.employee.findMany({ where: { id: { in: employeeIds }, ...siteFilter }, select: { id: true } });
   const validIds = new Set(matches.map((m) => m.id));
   const ordered = employeeIds.filter((id) => validIds.has(id));
   await prisma.$transaction(ordered.map((id, index) => prisma.employee.update({ where: { id }, data: { sortIndex: index } })));
