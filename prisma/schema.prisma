@@ -350,6 +350,23 @@ model ShiftPlanEntry {
   @@map("shift_plan_entries")
 }
 
+// Append-only audit log of shift-plan edits, for the History panel — kept
+// separate from ShiftPlanEntry, which only ever holds the current value
+// per cell. One row per cell change; previousCode/newCode null means
+// "was empty" / "cleared", distinguishing Add / Revised / Removed.
+model ShiftPlanChange {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  employeeId   String
+  date         String // "YYYY-MM-DD"
+  previousCode String?
+  newCode      String?
+  operator     String
+  changedAt    DateTime @default(now())
+
+  @@index([changedAt])
+  @@map("shift_plan_changes")
+}
+
 enum IncentivePaymentType {
   OT_OVER_12H
   NIGHT_SHIFT_ALLOWANCE

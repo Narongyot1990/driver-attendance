@@ -7,6 +7,7 @@ import { todayBangkok } from "@/lib/date";
 import { daysInPlannerMonth, shiftPlanCodes, type ShiftPlanCode } from "@/lib/shift-planner";
 import type { ShiftPlannerData } from "@/lib/shift-planner-data";
 import { OverviewMultiSelect, controlClass, labelClass } from "./DriverOverviewTable";
+import ShiftHistoryPanel from "./ShiftHistoryPanel";
 
 const weekdayShort = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Asia/Bangkok" });
 
@@ -45,6 +46,7 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
   const [search, setSearch] = useState("");
   const [selectedSites, setSelectedSites] = useState<string[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const [dragEmployeeId, setDragEmployeeId] = useState<string | null>(null);
   const [dragOverEmployeeId, setDragOverEmployeeId] = useState<string | null>(null);
   // Which side of the hovered row the dragged driver would land on — drawn
@@ -341,8 +343,15 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
             <label htmlFor="planner-search" className={labelClass}>Search</label>
             <input id="planner-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name / FLS ID" className={`${controlClass} w-32`} />
           </div>
+          <button type="button" title="View history" aria-label="View history" onClick={() => setShowHistory(true)}
+            className={`${controlClass} flex items-center gap-1 self-end px-2`}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 4v4h4" /><path d="M12 7v5l3 3" />
+            </svg>
+          </button>
         </div>
       </div>
+      {showHistory && <ShiftHistoryPanel onClose={() => setShowHistory(false)} />}
 
       <div className="flex shrink-0 flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
         <button type="button" aria-pressed={editing} onClick={() => { setEditing((v) => !v); if (editing) { setTool(null); setSelection(null); } }}
