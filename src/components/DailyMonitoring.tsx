@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import DriverDetailsLink from "./DriverDetailsLink";
+import { controlClass } from "./DriverOverviewTable";
 import { formatDuration, formatEndGap } from "@/lib/attendance/duration";
 import type { DailyMonitoringData, MonitoringRow, MonitoringStatus } from "@/lib/attendance/daily-monitoring";
 
 const panel = "rounded-xl border border-slate-200 bg-white shadow-sm";
-const field = "h-9 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-800";
+const field = `${controlClass} min-w-0`;
 
 type Cohort = "day" | "night" | "previous";
 
@@ -120,7 +121,7 @@ export default function DailyMonitoring({ data }: { data: DailyMonitoringData })
         {cards.map((card) => (
           <button key={card.key} type="button" aria-pressed={cohort === card.key}
             onClick={() => { if (card.key === "missing") { setCohort("day"); setMissingOnly(true); } else { setCohort(card.key); setMissingOnly(false); } }}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left shadow-sm aria-pressed:ring-2 aria-pressed:ring-slate-700">
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left shadow-sm aria-pressed:ring-2 aria-pressed:ring-[#1467b1]">
             <span className="block text-xs font-medium sm:text-sm">{card.label}</span>
             <span className={`text-xl font-bold tabular-nums sm:text-2xl ${card.tone ?? ""}`}>{card.count}</span>
             <span className="block text-xs text-slate-600">{card.detail}</span>

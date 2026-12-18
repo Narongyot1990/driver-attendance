@@ -50,10 +50,10 @@ export default function OperationalActionView({ month, currentMonth }: { month: 
 
   return (
     <>
-      <div role="tablist" aria-label="Operational view" className="flex w-fit gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1">
+      <div role="tablist" aria-label="Operational view" className="flex w-fit gap-1 rounded-lg border border-[#d6e2f0] bg-[#f4f7fb] p-1">
         {([["monitor", "Daily Monitoring"], ["action", "Action Queue"]] as const).map(([id, label]) => (
           <button key={id} role="tab" type="button" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`rounded-md px-3 py-1.5 text-sm font-semibold ${tab === id ? "bg-white text-slate-950 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
+            className={`rounded-md px-3 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#1467b1] ${tab === id ? "bg-[#1467b1] text-white" : "text-[#405b78] hover:bg-[#eaf3fc]"}`}>
             {label}
           </button>
         ))}

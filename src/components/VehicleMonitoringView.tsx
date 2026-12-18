@@ -6,6 +6,7 @@ import { pageDataQuery, useVehicleSiteSave } from "@/lib/page-data";
 import { toDateTimeDMY, toDateTimeDMYSec, toTimeStr } from "@/lib/date";
 import { dltActionStatuses, vehicleLiveKey, vehiclePollMs, vehicleStatus, type DltActionStatus, type DltCase, type Vehicle, type VehicleReport, type VehicleStatus } from "@/lib/vehicle-monitoring";
 import VehicleDltActions, { DltStatus } from "@/components/VehicleDltActions";
+import { controlClass as control, buttonClass as button, labelClass } from "./DriverOverviewTable";
 
 const missingSite = "_unassigned";
 const statuses: Record<VehicleStatus, string> = {
@@ -67,8 +68,6 @@ function vehicleMatches(row: { name: string; site: string | null; registration?:
   return (!cpo || (row.site ?? missingSite) === cpo) && terms.every((part) => text.includes(part));
 }
 
-const control = "h-9 rounded-md border border-slate-300 bg-white px-2.5 text-sm text-slate-800 focus-visible:outline-2 focus-visible:outline-blue-600";
-const button = `${control} font-medium hover:bg-slate-50 disabled:opacity-50`;
 const cell = "px-2.5 py-1 sm:px-3";
 const stamp = (value: string | null) => value ? toDateTimeDMY(new Date(value)) : "—";
 const sourceStamp = (value: string | null) => value ? toDateTimeDMYSec(new Date(value)) : "—";
@@ -146,9 +145,9 @@ export default function VehicleMonitoringView({ currentMonth }: { currentMonth: 
       </header>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex gap-0.5 rounded-lg border border-slate-200 bg-slate-100 p-0.5" aria-label="Vehicle views">
+        <div className="inline-flex gap-0.5 rounded-lg border border-[#d6e2f0] bg-[#f4f7fb] p-1" aria-label="Vehicle views">
           {(["live", "history"] as const).map((mode) => <button key={mode} type="button" aria-pressed={view === mode}
-            onClick={() => { setView(mode); setLimit(100); }} className={`rounded-md px-3 py-1.5 text-sm font-medium ${view === mode ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-white"}`}>
+            onClick={() => { setView(mode); setLimit(100); }} className={`rounded-md px-3 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#1467b1] ${view === mode ? "bg-[#1467b1] text-white" : "text-[#405b78] hover:bg-[#eaf3fc]"}`}>
             {mode === "live" ? "Current monitoring" : "DLTReport History"}
           </button>)}
         </div>
@@ -157,27 +156,36 @@ export default function VehicleMonitoringView({ currentMonth }: { currentMonth: 
 
       {view === "live" && <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2">
         {cards.map((card) => <button key={card.filter} type="button" aria-pressed={filter === card.filter} onClick={() => setFilter(card.filter)}
-          className={`flex min-h-10 items-center justify-between gap-2 rounded-md border px-2.5 py-1 text-left text-xs sm:text-sm ${filter === card.filter ? "border-blue-500 bg-blue-50" : "border-slate-200 bg-white hover:border-slate-400"}`}>
+          className={`flex min-h-10 items-center justify-between gap-2 rounded-md border px-2.5 py-1 text-left text-xs sm:text-sm ${filter === card.filter ? "border-[#1467b1] bg-[#eaf3fc]" : "border-slate-200 bg-white hover:border-slate-400"}`}>
           <span>{card.label}</span><strong className={`text-lg tabular-nums ${card.filter === "no-card" ? "text-rose-800" : "text-slate-950"}`}>{available ? card.value : "—"}</strong>
         </button>)}
       </div>}
 
-      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-        <input type="search" aria-label="Vehicle search" placeholder="Search registration or vehicle" className={`${control} min-w-40 flex-1`} value={search} onChange={(e) => { setSearch(e.target.value); setLimit(100); }} />
-        <select aria-label="CPO" className={`${control} max-w-36`} value={cpo} onChange={(e) => { setCpo(e.target.value); setLimit(100); }}>
-          <option value="">All CPOs</option>{sites.map(({ code }) => <option key={code} value={code}>{code}</option>)}<option value={missingSite}>Unassigned</option>
-        </select>
-        {view === "live" ? <select aria-label="Vehicle status" className={`${control} max-w-full`} value={filter} onChange={(e) => setFilter(e.target.value as Display)}>
-          <option value="all">All vehicles</option><option value="moving">Moving now</option>
-          {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select> : <input aria-label="Report month" type="month" max={currentMonth} value={month} className={control}
-          onChange={(e) => { if (e.target.value && e.target.value <= currentMonth) { setMonth(e.target.value); setLimit(100); } }} />}
+      <div className="flex flex-wrap items-end gap-1.5 sm:gap-2">
+        <div className="min-w-40 flex-1">
+          <label htmlFor="vehicle-search" className={labelClass}>Search</label>
+          <input id="vehicle-search" type="search" placeholder="Search registration or vehicle" className={`${control} w-full`} value={search} onChange={(e) => { setSearch(e.target.value); setLimit(100); }} />
+        </div>
+        <div>
+          <label htmlFor="vehicle-cpo-filter" className={labelClass}>CPO</label>
+          <select id="vehicle-cpo-filter" className={`${control} max-w-36`} value={cpo} onChange={(e) => { setCpo(e.target.value); setLimit(100); }}>
+            <option value="">All CPOs</option>{sites.map(({ code }) => <option key={code} value={code}>{code}</option>)}<option value={missingSite}>Unassigned</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="vehicle-status-or-month" className={labelClass}>{view === "live" ? "Status" : "Month"}</label>
+          {view === "live" ? <select id="vehicle-status-or-month" className={`${control} max-w-full`} value={filter} onChange={(e) => setFilter(e.target.value as Display)}>
+            <option value="all">All vehicles</option><option value="moving">Moving now</option>
+            {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select> : <input id="vehicle-status-or-month" type="month" max={currentMonth} value={month} className={control}
+            onChange={(e) => { if (e.target.value && e.target.value <= currentMonth) { setMonth(e.target.value); setLimit(100); } }} />}
+        </div>
         {view === "live" ? <MobileSort fields={liveFields} sort={liveSort} onSort={sortLive} /> : <MobileSort fields={historyFields} sort={historySort} onSort={sortHistory} />}
       </div>
 
       {view === "history" && <div className="flex flex-wrap items-center gap-1.5" aria-label="Follow-up filters">
         {(["all", ...dltActionStatuses] as const).map((status) => <button type="button" key={status} aria-pressed={followUp === status}
-          className={`rounded-md border px-2.5 py-1 text-xs font-medium ${followUp === status ? "border-blue-500 bg-blue-50 text-blue-950" : "border-slate-200 bg-white text-slate-700 hover:border-slate-400"}`}
+          className={`rounded-md border px-2.5 py-1 text-xs font-medium ${followUp === status ? "border-[#1467b1] bg-[#eaf3fc] text-[#175484]" : "border-slate-200 bg-white text-slate-700 hover:border-slate-400"}`}
           onClick={() => { setFollowUp(status); setLimit(100); }}>
           {status === "all" ? "All events" : status} <span className="ml-1 tabular-nums">{history.data?.fetchedAt || historyMatches.length ? status === "all" ? historyMatches.length : historyMatches.filter((row) => row.status === status).length : "—"}</span>
         </button>)}
@@ -234,7 +242,7 @@ export default function VehicleMonitoringView({ currentMonth }: { currentMonth: 
         </div>
         <div className="flex min-h-8 items-center justify-between gap-2 border-t border-slate-200 px-3 py-1.5 text-xs text-slate-600">
           <span>{available || count ? view === "live" ? `${count} of ${current.length} vehicles` : `${Math.min(count, limit)} of ${count} events` : "—"}</span>
-          {view === "history" && count > limit && <button type="button" className="font-semibold text-blue-800 hover:underline" onClick={() => setLimit(limit + 100)}>Show 100 more</button>}
+          {view === "history" && count > limit && <button type="button" className="font-semibold text-[#1467b1] hover:underline" onClick={() => setLimit(limit + 100)}>Show 100 more</button>}
         </div>
       </section>
       {detail && (selectedVehicle || selectedEvent) && <VehicleDetails
@@ -250,8 +258,8 @@ function SortHeader<Key extends string>({ column, sort, onSort, className = "", 
 }) {
   const active = sort?.key === column;
   return <th scope="col" aria-sort={active ? sort.descending ? "descending" : "ascending" : undefined} className={`${cell} ${className}`}>
-    <button type="button" className="inline-flex max-w-full items-center gap-1 text-left leading-4 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-blue-600" onClick={() => onSort(column)}>
-      <span>{children}</span><span aria-hidden="true" className={active ? "text-blue-800" : "text-slate-500"}>{active ? sort.descending ? "↓" : "↑" : "↕"}</span>
+    <button type="button" className="inline-flex max-w-full items-center gap-1 text-left leading-4 hover:text-[#1467b1] focus-visible:outline-2 focus-visible:outline-[#1467b1]" onClick={() => onSort(column)}>
+      <span>{children}</span><span aria-hidden="true" className={active ? "text-[#1467b1]" : "text-slate-500"}>{active ? sort.descending ? "↓" : "↑" : "↕"}</span>
     </button>
   </th>;
 }
@@ -267,7 +275,7 @@ function MobileSort<Key extends string>({ fields, sort, onSort }: { fields: Reco
 }
 
 function VehicleName({ registration, name, onOpen }: { registration?: string; name: string; onOpen: () => void }) {
-  return <td className={cell}><button type="button" onClick={(e) => { e.stopPropagation(); onOpen(); }} className="block w-full truncate text-left font-semibold text-slate-950 hover:text-blue-800 hover:underline" title={registration || name}>
+  return <td className={cell}><button type="button" onClick={(e) => { e.stopPropagation(); onOpen(); }} className="block w-full truncate text-left font-semibold text-slate-950 hover:text-[#1467b1] hover:underline" title={registration || name}>
     {registration || name || "—"}</button>{registration && name && registration !== name && <span className="block truncate text-[11px] leading-3.5 text-slate-500" title={name}>{name}</span>}</td>;
 }
 

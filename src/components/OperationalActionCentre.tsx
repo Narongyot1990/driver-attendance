@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
 import AttendanceMonthPicker from "./AttendanceMonthPicker";
+import { controlClass, labelClass } from "./DriverOverviewTable";
 import { saveOperationalAction } from "@/app/operational-actions/actions";
 import { toDateTimeDMY } from "@/lib/date";
 import {
@@ -11,7 +12,7 @@ import {
 } from "@/lib/operational-actions";
 
 const panel = "rounded-xl border border-slate-200 bg-white shadow-sm";
-const field = "h-9 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-800";
+const field = `${controlClass} min-w-0`;
 
 function offsetMonth(month: string, offset: number) {
   const day = new Date(month + "-01T00:00:00Z");
@@ -103,26 +104,35 @@ export default function OperationalActionCentre({ month, currentMonth, siteCodes
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Link href={`?month=${offsetMonth(month, -1)}`} prefetch={false} aria-label="Previous month" className={`${field} inline-flex items-center`}>←</Link>
-          <AttendanceMonthPicker path="/operational-actions" month={month} currentMonth={currentMonth} compact />
-          {month < currentMonth && <Link href={`?month=${offsetMonth(month, 1)}`} prefetch={false} aria-label="Next month" className={`${field} inline-flex items-center`}>→</Link>}
+      <div className="flex flex-wrap items-end gap-2">
+        <div>
+          <span className={labelClass}>Month</span>
+          <div className="flex items-center gap-1">
+            <Link href={`?month=${offsetMonth(month, -1)}`} prefetch={false} aria-label="Previous month" className={`${field} inline-flex items-center`}>←</Link>
+            <AttendanceMonthPicker path="/operational-actions" month={month} currentMonth={currentMonth} compact />
+            {month < currentMonth && <Link href={`?month=${offsetMonth(month, 1)}`} prefetch={false} aria-label="Next month" className={`${field} inline-flex items-center`}>→</Link>}
+          </div>
         </div>
-        <select aria-label="CPO" value={site} onChange={(event) => setSite(event.target.value)} className={field}>
-          <option value="">All CPOs</option>
-          {siteCodes.map((value) => <option key={value}>{value}</option>)}
-          {!siteCodes.includes("Unassigned") && rows.some((row) => row.siteCode === "Unassigned") && <option>Unassigned</option>}
-        </select>
-        <input type="search" aria-label="Search actions" placeholder="Driver, FLS ID or record ID" value={search} onChange={(event) => setSearch(event.target.value)} className={`${field} grow`} />
-        <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={carryOver} onChange={(event) => setCarryOver(event.target.checked)} /> Include unresolved earlier months</label>
-        <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} /> Include regular TENKO tests</label>
+        <div>
+          <label htmlFor="oac-cpo" className={labelClass}>CPO</label>
+          <select id="oac-cpo" value={site} onChange={(event) => setSite(event.target.value)} className={field}>
+            <option value="">All CPOs</option>
+            {siteCodes.map((value) => <option key={value}>{value}</option>)}
+            {!siteCodes.includes("Unassigned") && rows.some((row) => row.siteCode === "Unassigned") && <option>Unassigned</option>}
+          </select>
+        </div>
+        <div className="min-w-48 grow">
+          <label htmlFor="oac-search" className={labelClass}>Search</label>
+          <input id="oac-search" type="search" placeholder="Driver, FLS ID or record ID" value={search} onChange={(event) => setSearch(event.target.value)} className={`${field} w-full`} />
+        </div>
+        <label className="flex h-9 items-center gap-1.5 text-xs text-slate-700"><input type="checkbox" checked={carryOver} onChange={(event) => setCarryOver(event.target.checked)} /> Include unresolved earlier months</label>
+        <label className="flex h-9 items-center gap-1.5 text-xs text-slate-700"><input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} /> Include regular TENKO tests</label>
       </div>
       {tenkoUnavailable && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">Live TENKO data is unavailable. Saved cases are shown.</p>}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">
         {counts.map((item) => (
           <button key={item.id} type="button" aria-pressed={status === item.id} onClick={() => setStatus(status === item.id ? "" : item.id)}
-            className={`rounded-xl border px-3 py-2.5 text-left shadow-sm aria-pressed:ring-2 aria-pressed:ring-slate-700 ${item.tone}`}>
+            className={`rounded-xl border px-3 py-2.5 text-left shadow-sm aria-pressed:ring-2 aria-pressed:ring-[#1467b1] ${item.tone}`}>
             <span className="block text-xs font-medium sm:text-sm">{item.label}</span>
             <span className="text-xl font-bold tabular-nums sm:text-2xl">{item.count}</span>
           </button>
@@ -137,7 +147,7 @@ export default function OperationalActionCentre({ month, currentMonth, siteCodes
               <thead className="sticky top-0 bg-slate-50 text-slate-600"><tr>{["Driver", "CPO", "TENKO result", "Event time", "Owner", "Status"].map((label) => <th key={label} scope="col" className="px-2.5 py-2.5">{label}</th>)}</tr></thead>
               <tbody>
                 {visible.map((row) => (
-                  <tr key={row.id} className={row.id === selected?.id ? "bg-blue-50" : "hover:bg-slate-50"}>
+                  <tr key={row.id} className={row.id === selected?.id ? "bg-[#eaf3fc]" : "hover:bg-slate-50"}>
                     <td className="border-t border-slate-100 p-2.5"><button type="button" aria-pressed={row.id === selected?.id} onClick={() => { setSelectedId(row.id); setFeedback(undefined); }} className="text-left font-semibold hover:underline">{row.employeeName}<span className="block font-normal text-slate-600">{row.employeeCode}</span></button></td>
                     <td className="border-t border-slate-100 p-2.5">{row.siteCode}</td>
                     <td className="border-t border-slate-100 p-2.5"><AlcoholResult row={row} /></td>
@@ -176,7 +186,7 @@ export default function OperationalActionCentre({ month, currentMonth, siteCodes
               </select></label>
               <label className="col-span-2 grid gap-1 text-xs">Investigation result<select name="outcome" defaultValue={selected.history.at(-1)?.outcome ?? ""} className={field}><option value="">Select result</option>{actionOutcomes.map((value) => <option key={value}>{value}</option>)}</select></label>
               <label className="col-span-2 grid gap-1 text-xs">Action taken / notes<textarea name="notes" rows={3} maxLength={2000} className="rounded-lg border border-slate-200 p-2 text-sm" /></label>
-              <button type="submit" disabled={pending} className="col-span-2 justify-self-end rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">{pending ? "Saving…" : selected.status ? "Save update" : "Save first action"}</button>
+              <button type="submit" disabled={pending} className="col-span-2 justify-self-end rounded-lg bg-[#1467b1] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">{pending ? "Saving…" : selected.status ? "Save update" : "Save first action"}</button>
             </form>
             <details className="rounded-lg bg-slate-50 p-2.5 text-xs">
               <summary className="cursor-pointer font-semibold">Action history ({selected.history.length})</summary>
