@@ -1,17 +1,21 @@
-import { bangkokMidnight } from "@/lib/date";
+import { toDateStr } from "@/lib/date";
 import { shiftAttendanceDate } from "./month";
 import { isValidDtcSession, type AlcoholScan, type DrivingSession } from "./compute";
 import { isShiftPlanCode, type ShiftPlanCode } from "@/lib/shift-planner";
 
-// Anchors each planned Day/Night shift to its own nominal clock window
-// (07:00-19:00 / 19:00-07:00+1, per Operations) and matches the closest
-// TENKO touchpoints to it, instead of grouping evidence by the calendar
-// date it happened to land on. This is what actually resolves night
-// shifts correctly: a touchpoint near midnight no longer gets stuck
-// attributed to "whichever day its timestamp falls on" — it's matched to
-// whichever planned shift's window it's actually closest to.
+// Anchors each planned Day/Night shift to its own calendar date(s) per
+// Operations' rule, instead of grouping evidence by the calendar date a
+// timestamp happens to fall on:
+//   DS on date D:  pre = first test on D,        post = last test on D
+//   NS on date D:  pre = last test on D,         post = first test on D+1
+// Early/late arrival is normal (no clock-time tolerance needed — "last
+// test of today" and "first test of tomorrow" already flex with that);
+// either boundary test can simply be missing. Touchpoints are consumed
+// in plan order so a shared boundary date is never double-claimed by
+// two adjacent shifts (e.g. yesterday's Night-shift post-test and
+// today's Day-shift pre-test can't both be "the first test today").
 const RETRY_MERGE_MS = 60 * 60 * 1000; // same retry-collapse window as the rest of the app
-const MATCH_TOLERANCE_MS = 2 * 3600 * 1000; // how early/late a test may still count for its shift
+const FALLBACK_SPAN_MS = 16 * 3600 * 1000; // cap on how far past a known boundary to still count DTC, when the other boundary is missing
 
 export type PlannedShiftMatch = {
   date: string; // the plan's own date — the operational work date for this shift
@@ -35,31 +39,27 @@ function clusterTouchpoints(tests: AlcoholScan[]): AlcoholScan[] {
   return clusters.map((c) => c[0]); // the first blow of each retry cluster
 }
 
-function nominalWindow(date: string, code: ShiftPlanCode): { start: Date; end: Date } | null {
-  const dayStart = +bangkokMidnight(date);
-  if (code === "DS") return { start: new Date(dayStart + 7 * 3600_000), end: new Date(dayStart + 19 * 3600_000) };
-  if (code === "NS") return { start: new Date(dayStart + 19 * 3600_000), end: new Date(+bangkokMidnight(shiftAttendanceDate(date, 1)) + 7 * 3600_000) };
-  return null; // OFF / leave codes have no shift window to anchor to
-}
-
-// One pass over the month's plan, earliest date first, so a touchpoint is
-// never claimed by a later shift before an earlier one gets to consider it.
 export function matchPlannedShifts(
   plan: Record<string, string>, // "YYYY-MM-DD" -> code, as stored (not yet validated)
   tests: AlcoholScan[],
   sessions: DrivingSession[],
 ): Map<string, PlannedShiftMatch> {
   const touchpoints = clusterTouchpoints(tests);
-  const used = new Set<number>();
+  const claimed = new Set<number>();
+  const byDate = new Map<string, number[]>(); // date -> ascending touchpoint indices
+  touchpoints.forEach((t, i) => {
+    const date = toDateStr(t.checkinAt);
+    (byDate.get(date) ?? byDate.set(date, []).get(date)!).push(i);
+  });
 
-  function closestWithin(target: Date) {
-    let bestIndex = -1, bestDiff = Infinity;
-    touchpoints.forEach((t, i) => {
-      if (used.has(i)) return;
-      const diff = Math.abs(+t.checkinAt - +target);
-      if (diff <= MATCH_TOLERANCE_MS && diff < bestDiff) { bestDiff = diff; bestIndex = i; }
-    });
-    return bestIndex;
+  function firstUnclaimed(date: string) {
+    for (const i of byDate.get(date) ?? []) if (!claimed.has(i)) return i;
+    return -1;
+  }
+  function lastUnclaimed(date: string) {
+    const indices = byDate.get(date) ?? [];
+    for (let k = indices.length - 1; k >= 0; k--) if (!claimed.has(indices[k])) return indices[k];
+    return -1;
   }
 
   const entries = Object.entries(plan)
@@ -67,21 +67,42 @@ export function matchPlannedShifts(
     .sort(([a], [b]) => a.localeCompare(b));
 
   const result = new Map<string, PlannedShiftMatch>();
+  const validSessions = sessions.filter(isValidDtcSession);
+
   for (const [date, code] of entries) {
-    const window = nominalWindow(date, code);
-    if (!window) continue;
-    const preIndex = closestWithin(window.start);
-    const postIndex = closestWithin(window.end);
-    if (preIndex >= 0) used.add(preIndex);
-    if (postIndex >= 0 && postIndex !== preIndex) used.add(postIndex);
+    let preIndex = -1, postIndex = -1;
+    if (code === "DS") {
+      preIndex = firstUnclaimed(date);
+      postIndex = lastUnclaimed(date);
+      if (postIndex === preIndex) postIndex = -1; // one lone touchpoint can't be both ends
+    } else if (code === "NS") {
+      const nextDate = shiftAttendanceDate(date, 1);
+      preIndex = lastUnclaimed(date);
+      postIndex = firstUnclaimed(nextDate);
+      // "First test of tomorrow" is only a real post-test if it's close
+      // enough to actually be the tail of tonight's shift — otherwise it's
+      // tomorrow's own Night shift starting (which happens to be the first
+      // touchpoint we see because tonight's real post-test is simply
+      // missing). Reject and leave it unclaimed for that next shift to use.
+      if (preIndex >= 0 && postIndex >= 0 && +touchpoints[postIndex].checkinAt - +touchpoints[preIndex].checkinAt > FALLBACK_SPAN_MS) {
+        postIndex = -1;
+      }
+    } else {
+      continue; // OFF / leave — no shift window
+    }
+    if (preIndex >= 0) claimed.add(preIndex);
+    if (postIndex >= 0) claimed.add(postIndex);
     const preTestAt = preIndex >= 0 ? touchpoints[preIndex].checkinAt : null;
-    const postTestAt = postIndex >= 0 && postIndex !== preIndex ? touchpoints[postIndex].checkinAt : null;
-    const validSessions = sessions.filter(isValidDtcSession)
-      .filter((s) => +s.startTime >= +window.start - MATCH_TOLERANCE_MS && +s.startTime <= +window.end + MATCH_TOLERANCE_MS);
+    const postTestAt = postIndex >= 0 ? touchpoints[postIndex].checkinAt : null;
+
+    const rangeStart = preTestAt ?? (postTestAt ? new Date(+postTestAt - FALLBACK_SPAN_MS) : null);
+    const rangeEnd = postTestAt ?? (preTestAt ? new Date(+preTestAt + FALLBACK_SPAN_MS) : null);
+    const inRange = rangeStart && rangeEnd ? validSessions.filter((s) => s.startTime >= rangeStart && s.startTime <= rangeEnd) : [];
+
     result.set(date, {
       date, code, preTestAt, postTestAt,
-      dtcTotalMinutes: validSessions.length ? Math.round(validSessions.reduce((sum, s) => sum + (+s.endTime - +s.startTime), 0) / 60_000) : null,
-      dtcSessionsCount: validSessions.length,
+      dtcTotalMinutes: inRange.length ? Math.round(inRange.reduce((sum, s) => sum + (+s.endTime - +s.startTime), 0) / 60_000) : null,
+      dtcSessionsCount: inRange.length,
       missingPreTest: !preTestAt,
       missingPostTest: !postTestAt,
     });
