@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { pageDataQuery } from "@/lib/page-data";
+import { todayBangkok } from "@/lib/date";
 import { daysInPlannerMonth, shiftPlanCodes, type ShiftPlanCode } from "@/lib/shift-planner";
 import type { ShiftPlannerData } from "@/lib/shift-planner-data";
 import { OverviewMultiSelect } from "./DriverOverviewTable";
@@ -230,6 +231,7 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
     { label: "Leave", key: "leave" },
     { label: "Unplanned", key: "unplanned" },
   ];
+  const today = todayBangkok();
 
   return (
     <main className="flex h-dvh min-h-0 w-full flex-col gap-3 overflow-hidden px-3 py-3 sm:px-5 sm:py-4">
@@ -293,7 +295,18 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
         {saveError && <span role="alert" className="text-xs font-semibold text-rose-700">{saveError}</span>}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-slate-200 bg-white"
+      <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 rounded-t-lg border border-b-0 border-slate-200 bg-white p-3">
+        <div>
+          <h2 className="font-bold text-slate-950">Daily staffing overview</h2>
+          <p className="text-xs text-slate-500">Summary rows stay above the driver roster; recalculate from the selected CPO.</p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {shiftPlanCodes.map(({ code, label, tone }) => (
+            <span key={code} className={`inline-flex rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${tone}`}>{code} · {label}</span>
+          ))}
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto rounded-b-lg border border-slate-200 bg-white"
         onPointerDown={startPaint} onPointerMove={movePaint} style={{ touchAction: editing ? "none" : undefined }}>
         <table ref={tableRef} className="w-full table-fixed border-separate border-spacing-0 text-xs select-none">
           <colgroup>
@@ -308,8 +321,9 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
               {days.map((d) => {
                 const dayNum = Number(d.slice(-2));
                 const weekday = weekdayShort.format(new Date(`${d}T00:00:00+07:00`));
+                const isToday = d === today;
                 return (
-                  <th key={d} scope="col" className={`sticky top-0 z-10 h-8 border-b border-slate-200 px-0.5 text-center align-middle font-medium leading-tight ${weekday === "Sat" || weekday === "Sun" ? "bg-slate-100 text-slate-500" : "bg-slate-50 text-slate-600"}`}>
+                  <th key={d} scope="col" className={`sticky top-0 z-10 h-8 border-b border-slate-200 px-0.5 text-center align-middle font-medium leading-tight ${isToday ? "border-x border-x-blue-200 bg-blue-50 text-blue-900" : weekday === "Sat" || weekday === "Sun" ? "bg-slate-100 text-slate-500" : "bg-slate-50 text-slate-600"}`}>
                     <div>{dayNum}</div>
                     <div className="text-[9px] font-normal">{weekday}</div>
                   </th>
@@ -322,14 +336,20 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
               // several stacked rows each one must stick at its own fixed
               // 32px-tall slot instead of relying on the thead element itself.
               const topClass = ["top-8", "top-16", "top-24", "top-32", "top-40", "top-48"][rowIndex];
-              const bg = bold ? "bg-slate-100" : "bg-slate-50";
+              // "Total working" gets the spec's green emphasis — it is the
+              // headline number dispatchers scan for first.
+              const bg = bold ? "bg-emerald-50" : "bg-slate-50";
+              const text = bold ? "text-emerald-900" : "text-slate-700";
               return (
                 <tr key={key}>
-                  <th scope="row" className={`sticky ${topClass} left-0 z-30 h-8 border-b border-r border-slate-200 px-2 text-left align-middle font-semibold text-slate-600 ${bg}`}>{label}</th>
+                  <th scope="row" className={`sticky ${topClass} left-0 z-30 h-8 border-b border-r border-slate-200 px-2 text-left align-middle font-semibold ${bg} ${bold ? text : "text-slate-600"}`}>{label}</th>
                   <td className={`sticky ${topClass} left-40 z-30 h-8 border-b border-r border-slate-200 ${bg}`}></td>
-                  {summaries.map((count, c) => (
-                    <td key={days[c]} className={`sticky ${topClass} z-10 h-8 border-b border-slate-200 px-0.5 text-center align-middle tabular-nums ${bg} ${bold ? "font-bold text-slate-900" : "text-slate-700"}`}>{count[key]}</td>
-                  ))}
+                  {summaries.map((count, c) => {
+                    const isToday = days[c] === today;
+                    return (
+                      <td key={days[c]} className={`sticky ${topClass} z-10 h-8 border-b px-0.5 text-center align-middle tabular-nums ${isToday ? "border-x border-x-blue-200 border-b-blue-200 bg-blue-50" : `border-slate-200 ${bg}`} ${bold ? "font-bold text-emerald-900" : text}`}>{count[key]}</td>
+                    );
+                  })}
                 </tr>
               );
             })}
@@ -346,10 +366,11 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
                   const code = entries[employee.id]?.[date];
                   const sel = selection && normalize(selection);
                   const selected = sel && r >= sel.r1 && r <= sel.r2 && c >= sel.c1 && c <= sel.c2;
+                  const isToday = date === today;
                   return (
                     <td key={date} data-employee={employee.id} data-date={date} data-row={r} data-col={c}
-                      className={`border-b border-slate-100 text-center align-middle ${editing ? "cursor-pointer" : ""} ${code ? toneByCode[code] : ""} ${selected ? "outline outline-2 -outline-offset-2 outline-blue-600 bg-blue-50/60" : ""}`}>
-                      {code ?? ""}
+                      className={`border-b border-slate-100 text-center align-middle ${editing ? "cursor-pointer" : ""} ${isToday ? "border-x border-x-blue-200 bg-blue-50/70" : ""} ${selected ? "outline outline-2 -outline-offset-2 outline-blue-600 bg-blue-50" : ""}`}>
+                      {code && <span className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${toneByCode[code]}`}>{code}</span>}
                     </td>
                   );
                 })}
