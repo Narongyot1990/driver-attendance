@@ -9,6 +9,7 @@ import EmployeesTable from "./EmployeesTable";
 import PageLoading from "./PageLoading";
 import PullDataControl from "./PullDataControl";
 import SitesTable from "./SitesTable";
+import { OverviewMultiSelect } from "./DriverOverviewTable";
 
 type StatusFilter = "active" | "inactive" | "all";
 
@@ -28,6 +29,7 @@ export function EmployeesView() {
   const sites = usePageData(["sites"], listSites);
   const onChanged = useMasterDataChanged();
   const [status, setStatus] = useState<StatusFilter>("active");
+  const [selectedSites, setSelectedSites] = useState<string[]>([]);
   const isFetching = employees.isFetching || sites.isFetching;
   const query = {
     ...employees, isFetching, isError: employees.isError || sites.isError,
@@ -37,11 +39,13 @@ export function EmployeesView() {
     },
   };
   const resignedCount = employees.data?.filter((e) => !e.active).length ?? 0;
-  const visible = employees.data?.filter((e) => status === "all" || (status === "active") === e.active);
+  const visible = employees.data?.filter((e) =>
+    (status === "all" || (status === "active") === e.active) &&
+    (!selectedSites.length || (e.site !== null && selectedSites.includes(e.site))));
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div className="flex flex-wrap items-end gap-2">
           <PullDataControl query={query} />
           <div className="flex rounded-md border border-gray-300 bg-white p-0.5 text-sm">
             {([["active", "Active"], ["inactive", `Resigned (${resignedCount})`], ["all", "All"]] as const).map(([value, label]) => (
@@ -51,6 +55,7 @@ export function EmployeesView() {
               </button>
             ))}
           </div>
+          {sites.data && <OverviewMultiSelect label="Site" allLabel="All sites" options={sites.data} selected={selectedSites} onChange={setSelectedSites} />}
         </div>
         {sites.data && <AddEmployeesModal sites={sites.data} onChanged={() => onChanged("employees")} />}
       </div>
