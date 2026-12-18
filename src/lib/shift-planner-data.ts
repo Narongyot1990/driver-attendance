@@ -13,7 +13,7 @@ export async function readShiftPlanMonth(month: string): Promise<ShiftPlannerDat
   const [employees, sites, rows] = await Promise.all([
     prisma.employee.findMany({
       where: { active: true },
-      orderBy: { id: "asc" },
+      orderBy: [{ siteCode: "asc" }, { sortIndex: "asc" }, { id: "asc" }],
       select: { id: true, firstName: true, lastName: true, siteCode: true },
     }),
     prisma.site.findMany({ orderBy: { code: "asc" } }),

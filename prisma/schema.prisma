@@ -28,6 +28,7 @@ model Employee {
   phone      String?
   position   String?
   active     Boolean  @default(true)
+  sortIndex  Int      @default(0) // manual display order within siteCode, set from the Shift Planner's "Reorder drivers" tool
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

@@ -6,6 +6,7 @@ import { pageDataQuery } from "@/lib/page-data";
 import { daysInPlannerMonth, shiftPlanCodes, type ShiftPlanCode } from "@/lib/shift-planner";
 import type { ShiftPlannerData } from "@/lib/shift-planner-data";
 import { OverviewMultiSelect } from "./DriverOverviewTable";
+import DriverOrderModal from "./DriverOrderModal";
 
 const field = "h-9 rounded-md border border-slate-300 bg-white px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
 const weekdayShort = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Asia/Bangkok" });
@@ -41,6 +42,7 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
   const [search, setSearch] = useState("");
   const [selectedSites, setSelectedSites] = useState<string[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [orderSite, setOrderSite] = useState<string | null>(null);
 
   const painting = useRef(false);
   const paintedThisStroke = useRef(new Set<string>());
@@ -250,8 +252,15 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
             Search
             <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name / FLS ID" className={`${field} w-40`} />
           </label>
+          <button type="button" disabled={selectedSites.length !== 1} title={selectedSites.length === 1 ? undefined : "Select exactly one CPO to reorder its drivers."}
+            onClick={() => setOrderSite(selectedSites[0])}
+            className="h-9 self-end rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 enabled:hover:bg-slate-100 disabled:opacity-40">
+            Reorder drivers
+          </button>
         </div>
       </div>
+      {orderSite && <DriverOrderModal site={orderSite} onClose={() => setOrderSite(null)}
+        onSaved={() => client.invalidateQueries({ queryKey })} />}
 
       <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
         <button type="button" aria-pressed={editing} onClick={() => { setEditing((v) => !v); if (editing) { setTool(null); setSelection(null); } }}
@@ -292,30 +301,38 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
             <col className="w-14" />
             {days.map((d) => <col key={d} className="w-9" />)}
           </colgroup>
-          <thead className="sticky top-0 z-10 bg-slate-50">
+          <thead>
             <tr>
-              <th scope="col" className="sticky left-0 z-20 border-b border-r border-slate-200 bg-slate-50 px-2 py-2 text-left font-semibold text-slate-600">Driver / ID</th>
-              <th scope="col" className="sticky left-40 z-20 border-b border-r border-slate-200 bg-slate-50 px-1 py-2 text-left font-semibold text-slate-600">CPO</th>
+              <th scope="col" className="sticky top-0 left-0 z-30 h-8 border-b border-r border-slate-200 bg-slate-50 px-2 text-left align-middle font-semibold text-slate-600">Driver / ID</th>
+              <th scope="col" className="sticky top-0 left-40 z-30 h-8 border-b border-r border-slate-200 bg-slate-50 px-1 text-left align-middle font-semibold text-slate-600">CPO</th>
               {days.map((d) => {
                 const dayNum = Number(d.slice(-2));
                 const weekday = weekdayShort.format(new Date(`${d}T00:00:00+07:00`));
                 return (
-                  <th key={d} scope="col" className={`border-b border-slate-200 px-0.5 py-1 text-center font-medium ${weekday === "Sat" || weekday === "Sun" ? "bg-slate-100 text-slate-500" : "text-slate-600"}`}>
+                  <th key={d} scope="col" className={`sticky top-0 z-10 h-8 border-b border-slate-200 px-0.5 text-center align-middle font-medium leading-tight ${weekday === "Sat" || weekday === "Sun" ? "bg-slate-100 text-slate-500" : "bg-slate-50 text-slate-600"}`}>
                     <div>{dayNum}</div>
                     <div className="text-[9px] font-normal">{weekday}</div>
                   </th>
                 );
               })}
             </tr>
-            {summaryRows.map(({ label, key, bold }) => (
-              <tr key={key} className={bold ? "bg-slate-100" : "bg-slate-50"}>
-                <th scope="row" className={`sticky left-0 z-20 border-b border-r border-slate-200 px-2 py-1 text-left font-semibold text-slate-600 ${bold ? "bg-slate-100" : "bg-slate-50"}`}>{label}</th>
-                <td className={`sticky left-40 z-20 border-b border-r border-slate-200 ${bold ? "bg-slate-100" : "bg-slate-50"}`}></td>
-                {summaries.map((count, c) => (
-                  <td key={days[c]} className={`border-b border-slate-200 px-0.5 py-1 text-center tabular-nums ${bold ? "font-bold text-slate-900" : "text-slate-700"}`}>{count[key]}</td>
-                ))}
-              </tr>
-            ))}
+            {summaryRows.map(({ label, key, bold }, rowIndex) => {
+              // Every cell gets its own sticky top offset — a sticky thead
+              // only reliably pins a single row across browsers, so with
+              // several stacked rows each one must stick at its own fixed
+              // 32px-tall slot instead of relying on the thead element itself.
+              const topClass = ["top-8", "top-16", "top-24", "top-32", "top-40", "top-48"][rowIndex];
+              const bg = bold ? "bg-slate-100" : "bg-slate-50";
+              return (
+                <tr key={key}>
+                  <th scope="row" className={`sticky ${topClass} left-0 z-30 h-8 border-b border-r border-slate-200 px-2 text-left align-middle font-semibold text-slate-600 ${bg}`}>{label}</th>
+                  <td className={`sticky ${topClass} left-40 z-30 h-8 border-b border-r border-slate-200 ${bg}`}></td>
+                  {summaries.map((count, c) => (
+                    <td key={days[c]} className={`sticky ${topClass} z-10 h-8 border-b border-slate-200 px-0.5 text-center align-middle tabular-nums ${bg} ${bold ? "font-bold text-slate-900" : "text-slate-700"}`}>{count[key]}</td>
+                  ))}
+                </tr>
+              );
+            })}
           </thead>
           <tbody>
             {employees.map((employee, r) => (
