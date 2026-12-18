@@ -5,6 +5,22 @@ import { resolveShiftStatus, type ShiftStatus } from "./shift";
 
 export type EventSource = "TENKO" | "DTC_GPS";
 export type TimelineEvent = { start: Date; end?: Date; source: EventSource; label: string };
+
+export function timelineEventsFor(tests: AlcoholScan[], sessions: DrivingSession[]): TimelineEvent[] {
+  return [
+    ...tests.map((t) => ({
+      start: t.checkinAt,
+      source: "TENKO" as const,
+      label: `Alcohol test - ${t.alcState === 0 ? "pass" : "flagged"}, ${t.alcoholValue.toFixed(3)} mg%`,
+    })),
+    ...sessions.map((s) => ({
+      start: s.startTime,
+      end: s.endTime,
+      source: "DTC_GPS" as const,
+      label: `Vehicle ${s.truckLicense ?? s.truckName} card session`,
+    })),
+  ].sort((a, b) => +a.start - +b.start);
+}
 export type DayStatus = ComputedDay["status"] | "FUTURE";
 export type CalendarDay = {
   date: number;
@@ -98,20 +114,7 @@ export function buildDayDetail(
 
   const dayTests = alcoholTests.filter((t) => bangkokDayOfMonth(t.checkinAt) === date);
   const daySessions = gpsSessions.filter((s) => bangkokDayOfMonth(s.startTime) === date);
-
-  const timeline: TimelineEvent[] = [
-    ...dayTests.map((t) => ({
-      start: t.checkinAt,
-      source: "TENKO" as const,
-      label: `Alcohol test - ${t.alcState === 0 ? "pass" : "flagged"}, ${t.alcoholValue.toFixed(3)} mg%`,
-    })),
-    ...daySessions.map((s) => ({
-      start: s.startTime,
-      end: s.endTime,
-      source: "DTC_GPS" as const,
-      label: `Vehicle ${s.truckLicense ?? s.truckName} card session`,
-    })),
-  ].sort((a, b) => +a.start - +b.start);
+  const timeline = timelineEventsFor(dayTests, daySessions);
 
   if (!row) {
     const [todayYear, todayMonth, todayDate] = today.split("-").map(Number);

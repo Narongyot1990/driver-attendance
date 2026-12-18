@@ -2,7 +2,7 @@ import { sumIncentiveUnits, type IncentiveType } from "@/lib/incentives";
 import { getAttendanceMinutes, isValidDtcSession, type AlcoholScan, type DrivingSession } from "./compute";
 import { shiftAttendanceDate, type AttendanceMonth } from "./month";
 import type { LiveAttendanceDay } from "./queries";
-import { buildMonthCalendar, buildDayDetail, leadingBlankCount, type DayStatus } from "./view-model";
+import { buildMonthCalendar, buildDayDetail, leadingBlankCount, timelineEventsFor, type DayStatus } from "./view-model";
 import type { ShiftConfirmationHistory } from "./shift-confirmations";
 import { bangkokMidnight, toDateStr } from "@/lib/date";
 import type { ShiftPlanCode } from "@/lib/shift-planner";
@@ -73,7 +73,19 @@ export function buildDriverAttendanceView(month: AttendanceMonth, employee: { fi
       : match.missingPreTest ? { tone: "warn" as const, text: "Planned shift: pre-shift test not found within the expected window." }
       : match.missingPostTest ? { tone: "warn" as const, text: "Planned shift: post-shift test not found within the expected window." }
       : null;
-    return [date, { ...detail, flag }];
+    // The timeline follows the same plan-anchored window as the status
+    // above — a Night shift's evidence spans two calendar dates, so
+    // showing only "whatever happened to be stamped with this date" (the
+    // original per-day timeline) would split one shift's events across
+    // two days' panels and duplicate nothing in between, or worse, show
+    // the wrong half of it.
+    const timeline = match.windowStart && match.windowEnd
+      ? timelineEventsFor(
+          alcoholTests.filter((t) => t.checkinAt >= match.windowStart! && t.checkinAt <= match.windowEnd!),
+          gpsSessions.filter((s) => s.startTime >= match.windowStart! && s.startTime <= match.windowEnd!),
+        )
+      : detail.timeline;
+    return [date, { ...detail, flag, timeline }];
   }));
   const shiftPlanByDate = Object.fromEntries(days.map(({ date }) => [date, shiftPlan[fullDate(date)] ?? null]));
   // Per-day shift review state for the confirmation disclosure: the

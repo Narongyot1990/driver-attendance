@@ -26,6 +26,11 @@ export type PlannedShiftMatch = {
   dtcSessionsCount: number;
   missingPreTest: boolean;
   missingPostTest: boolean;
+  // The resolved evidence window for this shift — wider than "this
+  // calendar date" for a Night shift, and the basis for its own Evidence
+  // timeline, not just whatever happened to land on this date's stamp.
+  windowStart: Date | null;
+  windowEnd: Date | null;
 };
 
 function clusterTouchpoints(tests: AlcoholScan[]): AlcoholScan[] {
@@ -105,6 +110,7 @@ export function matchPlannedShifts(
       dtcSessionsCount: inRange.length,
       missingPreTest: !preTestAt,
       missingPostTest: !postTestAt,
+      windowStart: rangeStart, windowEnd: rangeEnd,
     });
   }
   return result;
