@@ -47,6 +47,10 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
   const [saveError, setSaveError] = useState<string | null>(null);
   const [dragEmployeeId, setDragEmployeeId] = useState<string | null>(null);
   const [dragOverEmployeeId, setDragOverEmployeeId] = useState<string | null>(null);
+  // Which side of the hovered row the dragged driver would land on — drawn
+  // as a line between rows, so the exact insertion point is visible before
+  // the drop, not just "this row is a valid target".
+  const [dropPosition, setDropPosition] = useState<"before" | "after" | null>(null);
 
   const painting = useRef(false);
   const paintedThisStroke = useRef(new Set<string>());
@@ -197,37 +201,66 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
 
   // Drag-to-reorder: the handle next to a driver's name is only draggable
   // while Editing is on. A drop is only honored onto another row in the
-  // *same* CPO — sortIndex ordering only ever means anything within one
-  // site, so cross-site drops are simply rejected (dragOver never calls
-  // preventDefault for them, which is also what gives the browser's own
-  // "not allowed" cursor for free).
+  // *same* CPO (including two drivers who both have no CPO yet) — sortIndex
+  // ordering only ever means anything within one group, so cross-group
+  // drops are simply rejected (dragOver never calls preventDefault for
+  // them, which is also what gives the browser's own "not allowed" cursor
+  // for free).
+  //
+  // dragEmployeeId is tracked in a ref, not just state: dragover fires on
+  // the very next row the pointer touches essentially immediately after
+  // dragstart, often before React has committed the state update from
+  // handleDragStart — reading stale state there would wrongly treat the
+  // first row(s) of a perfectly valid drag as unknown/no-drop.
+  const dragEmployeeRef = useRef<string | null>(null);
+  const dropPositionRef = useRef<"before" | "after" | null>(null);
+
   function handleDragStart(employeeId: string) {
+    dragEmployeeRef.current = employeeId;
     setDragEmployeeId(employeeId);
   }
 
+  function handleDragEnd() {
+    dragEmployeeRef.current = null;
+    dropPositionRef.current = null;
+    setDragEmployeeId(null);
+    setDragOverEmployeeId(null);
+    setDropPosition(null);
+  }
+
   function handleDragOver(event: React.DragEvent, targetEmployee: ShiftPlannerData["employees"][number]) {
-    const dragEmployee = data?.employees.find((e) => e.id === dragEmployeeId);
-    if (!dragEmployee || !dragEmployee.site || dragEmployee.site !== targetEmployee.site) return;
+    const dragEmployee = data?.employees.find((e) => e.id === dragEmployeeRef.current);
+    if (!dragEmployee || dragEmployee.site !== targetEmployee.site) return;
     event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    const position = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
+    dropPositionRef.current = position;
     setDragOverEmployeeId(targetEmployee.id);
+    setDropPosition(position);
   }
 
   function handleDrop(targetEmployee: ShiftPlannerData["employees"][number]) {
-    const dragId = dragEmployeeId;
+    const dragId = dragEmployeeRef.current;
+    const position = dropPositionRef.current ?? "before";
+    dragEmployeeRef.current = null;
+    dropPositionRef.current = null;
     setDragEmployeeId(null);
     setDragOverEmployeeId(null);
+    setDropPosition(null);
     const current = data?.employees;
     if (!dragId || !current || dragId === targetEmployee.id) return;
     const dragEmployee = current.find((e) => e.id === dragId);
-    const site = dragEmployee?.site;
-    if (!dragEmployee || !site || site !== targetEmployee.site) return;
+    if (!dragEmployee || dragEmployee.site !== targetEmployee.site) return;
+    const site = dragEmployee.site;
 
     const siteIds = current.filter((e) => e.site === site).map((e) => e.id);
     const fromIndex = siteIds.indexOf(dragId);
-    const toIndex = siteIds.indexOf(targetEmployee.id);
-    const reorderedSiteIds = [...siteIds];
-    reorderedSiteIds.splice(fromIndex, 1);
-    reorderedSiteIds.splice(toIndex, 0, dragId);
+    let toIndex = siteIds.indexOf(targetEmployee.id);
+    if (position === "after") toIndex += 1;
+    const withoutDragged = siteIds.filter((id) => id !== dragId);
+    const insertAt = fromIndex < toIndex ? toIndex - 1 : toIndex;
+    const reorderedSiteIds = [...withoutDragged];
+    reorderedSiteIds.splice(insertAt, 0, dragId);
 
     // Rebuild the full list, substituting this site's block with its new
     // order and leaving every other site's rows exactly where they were.
@@ -405,17 +438,24 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
             {employees.map((employee, r) => {
               const isNewSiteGroup = r > 0 && employees[r - 1].site !== employee.site;
               const dropTarget = dragOverEmployeeId === employee.id;
+              // The insertion line: a solid bar on whichever edge of this
+              // row the drop would land on, so the exact slot is visible
+              // before letting go — not just "somewhere in this row".
+              const insertionClass = dropTarget
+                ? dropPosition === "before" ? "border-t-2 border-t-blue-600" : "border-b-2 border-b-blue-600"
+                : "";
+              const isDragSource = dragEmployeeId === employee.id;
               return (
-              <tr key={employee.id} className={`group h-9 hover:bg-slate-50 ${isNewSiteGroup ? "border-t-2 border-t-slate-300" : ""}`}
+              <tr key={employee.id} className={`group h-9 hover:bg-slate-50 ${isNewSiteGroup ? "border-t-2 border-t-slate-300" : ""} ${isDragSource ? "opacity-40" : ""}`}
                 onDragOver={(event) => handleDragOver(event, employee)}
                 onDrop={(event) => { event.preventDefault(); handleDrop(employee); }}
-                onDragLeave={() => setDragOverEmployeeId((id) => (id === employee.id ? null : id))}>
-                <th scope="row" className={`sticky left-0 z-10 border-b border-r border-slate-100 bg-white px-2 text-left font-normal ${dropTarget ? "outline outline-2 -outline-offset-2 outline-blue-600" : ""}`}>
+                onDragLeave={() => { setDragOverEmployeeId((id) => (id === employee.id ? null : id)); setDropPosition(null); }}>
+                <th scope="row" className={`sticky left-0 z-10 border-b border-r border-slate-100 bg-white px-2 text-left font-normal ${insertionClass}`}>
                   <div className="flex items-center gap-1">
                     {editing && (
                       <span draggable title="Drag to reorder within this CPO" aria-hidden="true"
                         onDragStart={() => handleDragStart(employee.id)}
-                        onDragEnd={() => { setDragEmployeeId(null); setDragOverEmployeeId(null); }}
+                        onDragEnd={handleDragEnd}
                         className="shrink-0 cursor-grab text-sm text-slate-300 opacity-0 group-hover:opacity-100 active:cursor-grabbing">⠿</span>
                     )}
                     <div className="min-w-0">
@@ -424,7 +464,7 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
                     </div>
                   </div>
                 </th>
-                <td className={`sticky left-40 z-10 border-b border-r border-slate-100 bg-white px-1 text-slate-600 ${dropTarget ? "outline outline-2 -outline-offset-2 outline-blue-600" : ""}`}>{employee.site ?? "—"}</td>
+                <td className={`sticky left-40 z-10 border-b border-r border-slate-100 bg-white px-1 text-slate-600 ${insertionClass}`}>{employee.site ?? "—"}</td>
                 {days.map((date, c) => {
                   const code = entries[employee.id]?.[date];
                   const sel = selection && normalize(selection);
@@ -432,7 +472,7 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
                   const isToday = date === today;
                   return (
                     <td key={date} data-employee={employee.id} data-date={date} data-row={r} data-col={c}
-                      className={`border-b border-slate-100 text-center align-middle ${editing ? "cursor-pointer" : ""} ${isToday ? "border-x border-x-blue-200 bg-blue-50/70" : ""} ${selected ? "outline outline-2 -outline-offset-2 outline-blue-600 bg-blue-50" : ""}`}>
+                      className={`border-b border-slate-100 text-center align-middle ${editing ? "cursor-pointer" : ""} ${isToday ? "border-x border-x-blue-200 bg-blue-50/70" : ""} ${selected ? "outline outline-2 -outline-offset-2 outline-blue-600 bg-blue-50" : ""} ${insertionClass}`}>
                       {code && <span className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${toneByCode[code]}`}>{code}</span>}
                     </td>
                   );
