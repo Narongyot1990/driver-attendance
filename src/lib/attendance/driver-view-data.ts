@@ -1,11 +1,12 @@
 import { sumIncentiveUnits, type IncentiveType } from "@/lib/incentives";
 import { getAttendanceMinutes, isValidDtcSession, type AlcoholScan, type DrivingSession } from "./compute";
-import type { AttendanceMonth } from "./month";
+import { shiftAttendanceDate, type AttendanceMonth } from "./month";
 import type { LiveAttendanceDay } from "./queries";
-import { buildMonthCalendar, buildDayDetail, leadingBlankCount } from "./view-model";
+import { buildMonthCalendar, buildDayDetail, leadingBlankCount, type DayStatus } from "./view-model";
 import type { ShiftConfirmationHistory } from "./shift-confirmations";
-import { toDateStr } from "@/lib/date";
+import { bangkokMidnight, toDateStr } from "@/lib/date";
 import type { ShiftPlanCode } from "@/lib/shift-planner";
+import { matchPlannedShifts } from "./plan-shift";
 
 const monthLabelFormat = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "Asia/Bangkok" });
 
@@ -23,21 +24,57 @@ export function buildDriverAttendanceView(month: AttendanceMonth, employee: { fi
   shiftPlan: Record<string, ShiftPlanCode>; // "YYYY-MM-DD" -> planned code, from the Shift Planner
 }) {
   const { key, year, month: monthNumber, today } = month;
-  const days = buildMonthCalendar(year, monthNumber, attendanceDays, today);
+  const rawDays = buildMonthCalendar(year, monthNumber, attendanceDays, today);
+  const fullDate = (date: number) => `${key}-${String(date).padStart(2, "0")}`;
+
+  // Plan-anchored override: for any date with a planned Day/Night shift,
+  // re-derive status/check-in/check-out from the shift's own 07:00-19:00 or
+  // 19:00-07:00(+1) window instead of the calendar-date grouping above —
+  // this is what actually resolves a Night shift correctly, since a
+  // touchpoint near midnight is matched to whichever planned shift it's
+  // closest to, not to "whichever day its timestamp happens to fall on".
+  // Only overrides status/checkIn/checkOut/dtc fields; raw evidence counts
+  // (testsCount, startGapMinutes, etc.) are left exactly as computed above,
+  // since monthEvidence's "raw, never inferred" totals below depend on them.
+  const plannedMatches = matchPlannedShifts(shiftPlan, alcoholTests, gpsSessions);
+  const now = new Date();
+  const days = rawDays.map((day) => {
+    const match = plannedMatches.get(fullDate(day.date));
+    if (!match || day.status === "FUTURE") return day;
+    const nominalEnd = match.code === "NS"
+      ? new Date(+bangkokMidnight(shiftAttendanceDate(fullDate(day.date), 1)) + 7 * 3600_000)
+      : new Date(+bangkokMidnight(fullDate(day.date)) + 19 * 3600_000);
+    const stillOpen = match.missingPostTest && !match.missingPreTest && now < nominalEnd;
+    const status: DayStatus = !match.missingPreTest && !match.missingPostTest ? "COMPLETE"
+      : stillOpen ? "IN_PROGRESS"
+      : match.missingPreTest && match.missingPostTest ? "ABSENT"
+      : "NEEDS_REVIEW";
+    return {
+      ...day, status,
+      checkIn: match.preTestAt, checkOut: match.postTestAt,
+      dtcTotalMinutes: match.dtcTotalMinutes, dtcSessionsCount: match.dtcSessionsCount,
+    };
+  });
   const incentiveRowsByDate = new Map<string, typeof incentiveReport.rows>();
   for (const row of incentiveReport.rows) {
     const entries = incentiveRowsByDate.get(row.workDate);
     if (entries) entries.push(row);
     else incentiveRowsByDate.set(row.workDate, [row]);
   }
-  const fullDate = (date: number) => `${key}-${String(date).padStart(2, "0")}`;
   const incentivesByDate = Object.fromEntries(days.map(({ date }) => [
     date,
     sumIncentiveUnits(incentiveRowsByDate.get(fullDate(date)) ?? [], incentiveReport.coverageConfirmed),
   ]));
-  const detailsByDate = Object.fromEntries(days.map(({ date }) => [
-    date, buildDayDetail(year, monthNumber, date, attendanceDays, alcoholTests, gpsSessions, today),
-  ]));
+  const detailsByDate = Object.fromEntries(days.map(({ date }) => {
+    const detail = buildDayDetail(year, monthNumber, date, attendanceDays, alcoholTests, gpsSessions, today);
+    const match = plannedMatches.get(fullDate(date));
+    if (!match) return [date, detail];
+    const flag = match.missingPreTest && match.missingPostTest ? { tone: "error" as const, text: `Planned ${match.code === "NS" ? "Night" : "Day"} Shift: no matching Tenko test found.` }
+      : match.missingPreTest ? { tone: "warn" as const, text: "Planned shift: pre-shift test not found within the expected window." }
+      : match.missingPostTest ? { tone: "warn" as const, text: "Planned shift: post-shift test not found within the expected window." }
+      : null;
+    return [date, { ...detail, flag }];
+  }));
   const shiftPlanByDate = Object.fromEntries(days.map(({ date }) => [date, shiftPlan[fullDate(date)] ?? null]));
   // Per-day shift review state for the confirmation disclosure: the
   // system's own inference (recomputed fresh, so it's always visible even
