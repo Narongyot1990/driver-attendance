@@ -22,6 +22,7 @@ type DriverIdentity = {
   id: string;
   name: string;
   site: string | null;
+  resignationDate: string | null;
 };
 
 type OverviewDay = {
@@ -153,9 +154,12 @@ function dtcMonthRange(month: AttendanceMonth) {
 function getOverviewSources(month: AttendanceMonth, pull: boolean) {
   return Promise.all([
     prisma.employee.findMany({
-      where: { active: true },
+      // Month-aware, not a blanket active:true — a driver who resigned
+      // keeps showing up (with their real data) for every month up to and
+      // including the one they left in; only later months exclude them.
+      where: { OR: [{ resignationDate: null }, { resignationDate: { gte: month.startDate } }] },
       orderBy: { id: "asc" },
-      select: { id: true, firstName: true, lastName: true, siteCode: true, nationalId: true },
+      select: { id: true, firstName: true, lastName: true, siteCode: true, nationalId: true, resignationDate: true },
     }),
     getLiveScans(month, pull),
     prisma.gpsDriverSession.findMany({
@@ -186,6 +190,7 @@ export async function getAttendanceOverview(month: AttendanceMonth, pull = false
       id: employee.id,
       name: `${employee.firstName} ${employee.lastName}`.trim(),
       site: employee.siteCode,
+      resignationDate: employee.resignationDate,
     };
     const tenkoDates = new Set(employeeScans.map((scan) => toDateStr(scan.checkinAt)));
     const dtcDates = new Set(employeeSessions.filter((session) => session.startTime >= month.start).map((session) => toDateStr(session.startTime)));

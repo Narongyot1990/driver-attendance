@@ -1,10 +1,12 @@
 "use client";
 
 import { updateEmployeeAction, removeEmployeeAction, type EmployeeRow } from "@/app/employees/actions";
+import { todayBangkok } from "@/lib/date";
 
 type Site = { code: string; name: string };
 
 export default function EmployeesTable({ employees, sites, onChanged }: { employees: EmployeeRow[]; sites: Site[]; onChanged: () => Promise<void> }) {
+  const today = todayBangkok();
 
   async function handleUpdate(id: string, patch: Parameters<typeof updateEmployeeAction>[1]) {
     await updateEmployeeAction(id, patch);
@@ -26,7 +28,8 @@ export default function EmployeesTable({ employees, sites, onChanged }: { employ
               <Th>FLS ID</Th>
               <Th>Driver name</Th>
               <Th>Site</Th>
-              <Th>Status</Th>
+              <Th>Resignation date</Th>
+              <Th>Employment status</Th>
               <Th />
             </tr>
           </thead>
@@ -65,14 +68,22 @@ export default function EmployeesTable({ employees, sites, onChanged }: { employ
                   </select>
                 </Td>
                 <Td>
-                  <select
-                    value={e.active ? "active" : "inactive"}
-                    onChange={(ev) => handleUpdate(e.id, { active: ev.target.value === "active" })}
-                    className={`w-full rounded-md border px-2 py-1.5 text-sm font-semibold ${e.active ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-gray-300 bg-gray-100 text-gray-600"}`}
-                  >
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                  </select>
+                  <input
+                    type="date"
+                    defaultValue={e.resignationDate ?? ""}
+                    onChange={(ev) => handleUpdate(e.id, { resignationDate: ev.target.value || null })}
+                    className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                  />
+                </Td>
+                <Td>
+                  {(() => {
+                    const resigned = !!e.resignationDate && e.resignationDate <= today;
+                    return (
+                      <span className={`inline-flex rounded-md px-2 py-1 text-xs font-semibold whitespace-nowrap ${resigned ? "bg-gray-100 text-gray-600" : "bg-emerald-50 text-emerald-800"}`}>
+                        {resigned ? `Resigned ${e.resignationDate}` : e.resignationDate ? `Active · leaving ${e.resignationDate}` : "Active"}
+                      </span>
+                    );
+                  })()}
                 </Td>
                 <Td>
                   <button
@@ -86,7 +97,7 @@ export default function EmployeesTable({ employees, sites, onChanged }: { employ
             ))}
             {employees.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-3.5 py-10 text-center text-sm text-gray-400">
+                <td colSpan={7} className="px-3.5 py-10 text-center text-sm text-gray-400">
                   No employees match this filter.
                 </td>
               </tr>

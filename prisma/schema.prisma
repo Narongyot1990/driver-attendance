@@ -27,7 +27,8 @@ model Employee {
   siteCode   String? // e.g. "CHO" — see the Site model
   phone      String?
   position   String?
-  active     Boolean  @default(true)
+  active     Boolean  @default(true) // kept in sync with resignationDate — true whenever resignationDate is null or still in the future
+  resignationDate String? // "YYYY-MM-DD"; null while still employed. Past months up to and including this date still show real attendance — only forward-looking views (Shift Planner, Daily Monitoring, driver order) and later months stop listing this driver.
   sortIndex  Int      @default(0) // manual display order within siteCode, set from the Shift Planner's "Reorder drivers" tool
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt

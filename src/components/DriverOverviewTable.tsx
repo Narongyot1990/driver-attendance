@@ -234,6 +234,9 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
                       {driver.name}
                     </DriverDetailsLink>
                     <div className="mt-0.5 text-[10px] leading-3 text-slate-500">{driver.id}</div>
+                    {driver.resignationDate && driver.resignationDate <= workDate && (
+                      <span className="mt-1 inline-flex rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-gray-600">Resigned {driver.resignationDate}</span>
+                    )}
                   </th>
                 ) : index === 1 ? (
                   <td key={key} className={`${cellClass} ${frozenClass[1]} bg-white group-hover:bg-[#f7faff]`}>{cellContent(key, driver)}</td>

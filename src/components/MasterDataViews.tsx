@@ -36,7 +36,7 @@ export function EmployeesView() {
       return result;
     },
   };
-  const inactiveCount = employees.data?.filter((e) => !e.active).length ?? 0;
+  const resignedCount = employees.data?.filter((e) => !e.active).length ?? 0;
   const visible = employees.data?.filter((e) => status === "all" || (status === "active") === e.active);
   return (
     <>
@@ -44,7 +44,7 @@ export function EmployeesView() {
         <div className="flex flex-wrap items-center gap-2">
           <PullDataControl query={query} />
           <div className="flex rounded-md border border-gray-300 bg-white p-0.5 text-sm">
-            {([["active", "Active"], ["inactive", `Inactive (${inactiveCount})`], ["all", "All"]] as const).map(([value, label]) => (
+            {([["active", "Active"], ["inactive", `Resigned (${resignedCount})`], ["all", "All"]] as const).map(([value, label]) => (
               <button key={value} type="button" aria-pressed={status === value} onClick={() => setStatus(value)}
                 className={`rounded px-2.5 py-1 font-semibold ${status === value ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-gray-100"}`}>
                 {label}

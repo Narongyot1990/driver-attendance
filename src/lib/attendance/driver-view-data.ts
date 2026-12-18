@@ -10,7 +10,7 @@ const monthLabelFormat = new Intl.DateTimeFormat("en-US", { month: "long", year:
 
 type IncentiveRow = { workDate: string; paymentType: IncentiveType; qty: number; jobReason: string | null };
 
-export function buildDriverAttendanceView(month: AttendanceMonth, employee: { firstName: string; lastName: string; nationalId: string | null; siteCode: string | null }, {
+export function buildDriverAttendanceView(month: AttendanceMonth, employee: { firstName: string; lastName: string; nationalId: string | null; siteCode: string | null; resignationDate: string | null }, {
   attendanceDays, alcoholTests, gpsSessions, incentiveReport, confirmationHistory, tenkoAvailable,
 }: {
   attendanceDays: LiveAttendanceDay[];
@@ -82,6 +82,7 @@ export function buildDriverAttendanceView(month: AttendanceMonth, employee: { fi
 
   return {
     firstName: employee.firstName, lastName: employee.lastName, siteCode: employee.siteCode,
+    resignationDate: employee.resignationDate,
     days, detailsByDate, incentivesByDate, shiftByDate, tenkoAvailable,
     monthEvidence, paymentRegisterRows, dtcLinkStatus,
     leadingBlanks: leadingBlankCount(year, monthNumber),

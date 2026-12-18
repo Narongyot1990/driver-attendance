@@ -8,7 +8,7 @@ export const maxDuration = 60;
 async function loadDriver(id: string, month: ReturnType<typeof resolveAttendanceMonth>, pull: boolean) {
   const employee = await prisma.employee.findUnique({
     where: { id },
-    select: { firstName: true, lastName: true, nationalId: true, siteCode: true },
+    select: { firstName: true, lastName: true, nationalId: true, siteCode: true, resignationDate: true },
   });
   if (!employee) return null;
   const data = await getDriverMonthAttendance(id, employee.nationalId, month, employee.siteCode, pull);

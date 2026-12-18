@@ -40,6 +40,9 @@ export default function DriverAttendanceView({ id, month, currentMonth, backHref
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
               <span>{id}</span>
               {data?.siteCode && <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700">{data.siteCode}</span>}
+              {data?.resignationDate && data.resignationDate.slice(0, 7) <= month && (
+                <span className="rounded bg-gray-100 px-1.5 py-0.5 font-semibold text-gray-600">Resigned {data.resignationDate}</span>
+              )}
             </div>
           </div>
         </div>
