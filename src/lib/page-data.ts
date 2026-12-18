@@ -46,7 +46,7 @@ export function useActivePageData<T>(options: ReturnType<typeof pageDataQuery<T>
 export function useMasterDataChanged() {
   const client = useQueryClient();
   return async (kind: "sites" | "employees") => {
-    const keys: QueryKey[] = [[kind], ["attendance"], ["driver-attendance"], ["operational-actions"], ["daily-monitoring"]];
+    const keys: QueryKey[] = [[kind], ["attendance"], ["driver-attendance"], ["operational-actions"], ["daily-monitoring"], ["shift-planner"]];
     await Promise.all(keys.map(async (queryKey) => {
       client.removeQueries({ queryKey, type: "inactive" });
       await client.invalidateQueries({ queryKey, type: "active" });

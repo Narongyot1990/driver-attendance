@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { listSites } from "@/app/sites/actions";
 import { listEmployees } from "@/app/employees/actions";
 import { usePageData, useMasterDataChanged } from "@/lib/page-data";
@@ -8,6 +9,8 @@ import EmployeesTable from "./EmployeesTable";
 import PageLoading from "./PageLoading";
 import PullDataControl from "./PullDataControl";
 import SitesTable from "./SitesTable";
+
+type StatusFilter = "active" | "inactive" | "all";
 
 export function SitesView() {
   const sites = usePageData(["sites"], listSites);
@@ -24,6 +27,7 @@ export function EmployeesView() {
   const employees = usePageData(["employees"], listEmployees);
   const sites = usePageData(["sites"], listSites);
   const onChanged = useMasterDataChanged();
+  const [status, setStatus] = useState<StatusFilter>("active");
   const isFetching = employees.isFetching || sites.isFetching;
   const query = {
     ...employees, isFetching, isError: employees.isError || sites.isError,
@@ -32,13 +36,25 @@ export function EmployeesView() {
       return result;
     },
   };
+  const inactiveCount = employees.data?.filter((e) => !e.active).length ?? 0;
+  const visible = employees.data?.filter((e) => status === "all" || (status === "active") === e.active);
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <PullDataControl query={query} />
+        <div className="flex flex-wrap items-center gap-2">
+          <PullDataControl query={query} />
+          <div className="flex rounded-md border border-gray-300 bg-white p-0.5 text-sm">
+            {([["active", "Active"], ["inactive", `Inactive (${inactiveCount})`], ["all", "All"]] as const).map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={status === value} onClick={() => setStatus(value)}
+                className={`rounded px-2.5 py-1 font-semibold ${status === value ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-gray-100"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
         {sites.data && <AddEmployeesModal sites={sites.data} onChanged={() => onChanged("employees")} />}
       </div>
-      {employees.data && sites.data ? <EmployeesTable employees={employees.data} sites={sites.data} onChanged={() => onChanged("employees")} /> :
+      {visible && sites.data ? <EmployeesTable employees={visible} sites={sites.data} onChanged={() => onChanged("employees")} /> :
         <MasterDataStatus pending={isFetching} />}
     </>
   );

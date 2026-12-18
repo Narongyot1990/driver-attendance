@@ -26,12 +26,13 @@ export default function EmployeesTable({ employees, sites, onChanged }: { employ
               <Th>FLS ID</Th>
               <Th>Driver name</Th>
               <Th>Site</Th>
+              <Th>Status</Th>
               <Th />
             </tr>
           </thead>
           <tbody>
             {employees.map((e) => (
-              <tr key={e.id} className="border-t border-gray-100">
+              <tr key={e.id} className={`border-t border-gray-100 ${e.active ? "" : "bg-gray-50/70"}`}>
                 <Td>
                   <input
                     defaultValue={e.nationalId}
@@ -64,6 +65,16 @@ export default function EmployeesTable({ employees, sites, onChanged }: { employ
                   </select>
                 </Td>
                 <Td>
+                  <select
+                    value={e.active ? "active" : "inactive"}
+                    onChange={(ev) => handleUpdate(e.id, { active: ev.target.value === "active" })}
+                    className={`w-full rounded-md border px-2 py-1.5 text-sm font-semibold ${e.active ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-gray-300 bg-gray-100 text-gray-600"}`}
+                  >
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </Td>
+                <Td>
                   <button
                     onClick={() => handleRemove(e.id)}
                     className="rounded-md px-2.5 py-1 text-xs font-semibold text-gray-400 hover:bg-red-50 hover:text-red-600"
@@ -75,8 +86,8 @@ export default function EmployeesTable({ employees, sites, onChanged }: { employ
             ))}
             {employees.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-3.5 py-10 text-center text-sm text-gray-400">
-                  No employees yet — use &quot;Add employees&quot; above.
+                <td colSpan={6} className="px-3.5 py-10 text-center text-sm text-gray-400">
+                  No employees match this filter.
                 </td>
               </tr>
             )}

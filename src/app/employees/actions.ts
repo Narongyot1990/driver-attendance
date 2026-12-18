@@ -3,8 +3,13 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 
-export type EmployeeRow = { id: string; nationalId: string; name: string; site: string | null };
+export type EmployeeRow = { id: string; nationalId: string; name: string; site: string | null; active: boolean };
 
+// Lists every driver, active or not — this master-data page is where
+// Operations retires someone without deleting their history. Every other
+// read (Attendance, Shift Planner, Daily Monitoring, Driver order) already
+// filters active:true, so marking someone inactive here is what takes
+// them out of day-to-day views without touching a single past record.
 export async function listEmployees(): Promise<EmployeeRow[]> {
   const rows = await prisma.employee.findMany({ orderBy: { id: "asc" } });
   return rows.map((r) => ({
@@ -12,6 +17,7 @@ export async function listEmployees(): Promise<EmployeeRow[]> {
     nationalId: r.nationalId ?? "",
     name: `${r.firstName} ${r.lastName}`.trim(),
     site: r.siteCode,
+    active: r.active,
   }));
 }
 
@@ -36,10 +42,11 @@ export async function addEmployeesAction(
   revalidatePath("/");
 }
 
-export async function updateEmployeeAction(id: string, patch: { nationalId?: string; name?: string; site?: string }) {
+export async function updateEmployeeAction(id: string, patch: { nationalId?: string; name?: string; site?: string; active?: boolean }) {
   const data: Record<string, unknown> = {};
   if (patch.nationalId !== undefined) data.nationalId = patch.nationalId || null;
   if (patch.site !== undefined) data.siteCode = patch.site;
+  if (patch.active !== undefined) data.active = patch.active;
   if (patch.name !== undefined) {
     const [firstName, ...rest] = patch.name.trim().split(/\s+/);
     data.firstName = firstName ?? patch.name;
