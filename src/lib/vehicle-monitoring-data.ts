@@ -95,7 +95,9 @@ async function getCache<T>(key: string, maxAge: number, pull: boolean, load: () 
         const fetchedAt = new Date();
         saved = await db.update({ where: { key, nextPullAt }, data: { rows: rows as Prisma.InputJsonValue, fetchedAt } });
       } catch (error) {
-        console.warn("Vehicle data pull failed", key, error instanceof Error ? error.name : "UnknownError");
+        // Full message (not just error.name) stays in Vercel's private
+        // function logs only — never returned from any API response.
+        console.warn("Vehicle data pull failed", key, error instanceof Error ? `${error.name}: ${error.message}` : String(error));
         await db.updateMany({ where: { key, nextPullAt }, data: { pullFailed: true } });
         saved = await db.findUniqueOrThrow({ where: { key } });
       }
