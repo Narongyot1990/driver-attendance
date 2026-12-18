@@ -1,129 +1,127 @@
 "use client";
 
-import { buttonClass, controlClass, panelClass, tableHeadClass, tableHeadingClass, tableHoverClass } from "./ui-styles";
-
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { updateEmployeeAction, removeEmployeeAction, type EmployeeRow } from "@/app/employees/actions";
-import { todayBangkok } from "@/lib/date";
+import MasterDataDialog from "./MasterDataDialog";
+import { MasterDataTable, masterDataBadgeClass, masterDataCellClass, masterDataTableClass } from "./MasterDataLayout";
+import { buttonClass, controlClass, labelClass, tableHeadClass, tableHeadingClass, tableHoverClass } from "./ui-styles";
 
 type Site = { code: string; name: string };
 
-const cell = "border-b border-[#e0e8f0] px-2.5 py-1.5 align-middle";
-const cellInput = `${controlClass} h-8 w-full px-1.5`;
+export default function EmployeesTable({ employees, total, sites, onChanged }: {
+  employees: EmployeeRow[]; total: number; sites: Site[]; onChanged: () => Promise<void>;
+}) {
+  const [editor, setEditor] = useState<EmployeeRow | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [formError, setFormError] = useState("");
+  const inputClass = `${controlClass} w-full`;
 
-export default function EmployeesTable({ employees, sites, onChanged }: { employees: EmployeeRow[]; sites: Site[]; onChanged: () => Promise<void> }) {
-  const today = todayBangkok();
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [menuId, setMenuId] = useState<string | null>(null);
-
-  async function handleUpdate(id: string, patch: Parameters<typeof updateEmployeeAction>[1]) {
-    await updateEmployeeAction(id, patch);
-    await onChanged();
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editor) return;
+    const fields = new FormData(event.currentTarget);
+    const name = String(fields.get("name") ?? "").trim();
+    if (!name) {
+      setFormError("Driver name is required.");
+      return;
+    }
+    const nationalId = String(fields.get("nationalId") ?? "").trim();
+    const site = String(fields.get("site") ?? "");
+    const resignationDate = String(fields.get("resignationDate") ?? "") || null;
+    const patch = {
+      ...(name !== editor.name && { name }),
+      ...(nationalId !== editor.nationalId && { nationalId }),
+      ...(site !== (editor.site ?? "") && { site }),
+      ...(resignationDate !== editor.resignationDate && { resignationDate }),
+    };
+    setSaving(true);
+    setFormError("");
+    try {
+      if (Object.keys(patch).length) {
+        await updateEmployeeAction(editor.id, patch);
+        await onChanged();
+      }
+      setEditor(null);
+    } catch {
+      setFormError("Could not save the driver. Try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
-  async function handleRemove(id: string, name: string) {
-    setMenuId(null);
-    if (!window.confirm(`Remove ${name} (${id})? This permanently deletes their master-data record.`)) return;
-    await removeEmployeeAction(id);
-    await onChanged();
+  async function remove(driver: EmployeeRow) {
+    if (!window.confirm(`Remove ${driver.name} (${driver.id})? This permanently deletes their master-data record.`)) return;
+    setRemoving(driver.id);
+    setError("");
+    try {
+      await removeEmployeeAction(driver.id);
+      await onChanged();
+    } catch {
+      setError("Could not remove the driver. Try again.");
+    } finally {
+      setRemoving(null);
+    }
   }
 
   return (
-    <div className={`${panelClass} min-w-0 overflow-hidden`}>
-      <div className="max-h-[75dvh] overflow-auto">
-        <table className="w-full min-w-[53rem] table-fixed border-separate border-spacing-0 text-xs select-none">
-          <colgroup>
-            <col className="w-36" /><col className="w-24" /><col className="w-56" /><col className="w-24" />
-            <col className="w-36" /><col className="w-44" /><col className="w-10" />
-          </colgroup>
-          <thead className={`${tableHeadClass} sticky top-0 z-30`}>
+    <>
+      {error && <p role="alert" className="shrink-0 text-xs text-rose-800">{error}</p>}
+      <MasterDataTable label="Drivers" visible={employees.length} total={total}>
+        <table className={`${masterDataTableClass} min-w-[55rem]`}>
+          <colgroup><col /><col className="w-36" /><col className="w-24" /><col className="w-32" /><col className="w-36" /><col className="w-36" /></colgroup>
+          <thead className={`${tableHeadClass} sticky top-0 z-10`}>
             <tr>
-              <Th>National ID</Th>
-              <Th>FLS ID</Th>
-              <Th>Driver name</Th>
-              <Th>Site</Th>
-              <Th>Resignation date</Th>
-              <Th>Employment status</Th>
-              <Th />
+              {["Driver / FLS ID", "National ID", "CPO", "Resignation date", "Employment status", "Actions"].map((heading) => (
+                <th key={heading} scope="col" className={`${tableHeadingClass} ${heading === "Actions" ? "text-right" : ""}`}>{heading}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {employees.map((e) => {
-              const editing = editingId === e.id;
-              const resigned = !!e.resignationDate && e.resignationDate <= today;
-              return (
-                <tr key={e.id} className={editing ? "bg-[#eaf3fc]" : tableHoverClass}>
-                  <td className={cell}>
-                    {editing ? (
-                      <input defaultValue={e.nationalId} maxLength={13} onBlur={(ev) => handleUpdate(e.id, { nationalId: ev.target.value.trim() })} className={cellInput} />
-                    ) : <span className="block truncate font-mono text-xs text-gray-700">{e.nationalId || "—"}</span>}
-                  </td>
-                  <td className={`${cell} font-semibold text-gray-800`}>{e.id}</td>
-                  <td className={cell}>
-                    {editing ? (
-                      <input defaultValue={e.name} onBlur={(ev) => handleUpdate(e.id, { name: ev.target.value.trim() })} className={cellInput} />
-                    ) : <span className="block truncate">{e.name}</span>}
-                  </td>
-                  <td className={cell}>
-                    {editing ? (
-                      <select defaultValue={e.site ?? ""} onChange={(ev) => handleUpdate(e.id, { site: ev.target.value })} className={cellInput}>
-                        {sites.map((s) => <option key={s.code} value={s.code}>{s.code}</option>)}
-                      </select>
-                    ) : (e.site ?? "—")}
-                  </td>
-                  <td className={cell}>
-                    {editing ? (
-                      <input type="date" defaultValue={e.resignationDate ?? ""} onChange={(ev) => handleUpdate(e.id, { resignationDate: ev.target.value || null })} className={cellInput} />
-                    ) : (e.resignationDate ?? "—")}
-                  </td>
-                  <td className={cell}>
-                    <span className={`inline-flex rounded px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap ${resigned ? "bg-gray-200 text-gray-600" : "bg-emerald-50 text-emerald-800"}`}>
-                      {resigned ? `Resigned ${e.resignationDate}` : e.resignationDate ? `Active · leaving ${e.resignationDate}` : "Active"}
-                    </span>
-                  </td>
-                  <td className={`${cell} relative text-center`}>
-                    <button type="button" aria-label="Row actions" aria-haspopup="menu" aria-expanded={menuId === e.id}
-                      onClick={() => setMenuId(menuId === e.id ? null : e.id)}
-                      className={`${buttonClass} h-7 w-7 px-0`}>
-                      ⋯
-                    </button>
-                    {menuId === e.id && (
-                      <>
-                        <div className="fixed inset-0 z-10" onClick={() => setMenuId(null)} />
-                        <div role="menu" className={`${panelClass} absolute top-full right-1 z-20 w-32 py-1 text-left text-xs shadow-lg`}>
-                          <button role="menuitem" type="button" onClick={() => { setEditingId(editing ? null : e.id); setMenuId(null); }}
-                            className="block w-full px-3 py-1.5 text-left font-medium text-gray-700 hover:bg-[#edf5fc]">
-                            {editing ? "Done editing" : "Edit"}
-                          </button>
-                          <button role="menuitem" type="button" onClick={() => handleRemove(e.id, e.name)}
-                            className="block w-full px-3 py-1.5 text-left font-medium text-red-600 hover:bg-red-50">
-                            Remove
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-            {employees.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-3.5 py-10 text-center text-sm text-gray-400">
-                  No employees match this filter.
+            {employees.map((driver) => (
+              <tr key={driver.id} className={tableHoverClass}>
+                <th scope="row" className={`${masterDataCellClass} text-left font-semibold`}>
+                  <span className="block truncate" title={driver.name}>{driver.name}</span>
+                  <small className="block text-[11px] font-normal text-[#405b78]">{driver.id}</small>
+                </th>
+                <td className={`${masterDataCellClass} tabular-nums`}>{driver.nationalId || "—"}</td>
+                <td className={masterDataCellClass}>{driver.site
+                  ? <span className={`${masterDataBadgeClass} bg-[#edf5fc] text-[#175484]`}>{driver.site}</span>
+                  : <span className="text-[#405b78]">Unassigned</span>}</td>
+                <td className={`${masterDataCellClass} tabular-nums`}>{driver.resignationDate?.split("-").reverse().join("/") ?? "—"}</td>
+                <td className={masterDataCellClass}>
+                  <span className={`${masterDataBadgeClass} ${driver.active ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-700"}`}>
+                    {driver.active ? (driver.resignationDate ? "Notice given" : "Active") : "Resigned"}
+                  </span>
+                </td>
+                <td className={masterDataCellClass}>
+                  <div className="flex justify-end gap-1">
+                    <button type="button" onClick={() => { setFormError(""); setEditor(driver); }} className={`${buttonClass} h-7`}>Edit</button>
+                    <button type="button" onClick={() => void remove(driver)} disabled={removing !== null}
+                      className={`${buttonClass} h-7 text-rose-800 enabled:hover:bg-rose-50`}>{removing === driver.id ? "Removing…" : "Remove"}</button>
+                  </div>
                 </td>
               </tr>
-            )}
+            ))}
+            {!employees.length && <tr><td colSpan={6} className="px-3 py-8 text-center text-[#405b78]">No drivers match your filters.</td></tr>}
           </tbody>
         </table>
-      </div>
-    </div>
-  );
-}
-
-function Th({ children }: { children?: React.ReactNode }) {
-  return (
-    <th scope="col" className={`${tableHeadingClass} whitespace-nowrap`}>
-      {children}
-    </th>
+      </MasterDataTable>
+      {editor && (
+        <MasterDataDialog title={`Edit driver · ${editor.id}`} saving={saving} error={formError} onClose={() => setEditor(null)} onSubmit={save}>
+          <label><span className={labelClass}>Driver name</span><input name="name" defaultValue={editor.name} className={inputClass} required /></label>
+          <label><span className={labelClass}>National ID</span><input name="nationalId" inputMode="numeric" maxLength={13} defaultValue={editor.nationalId} className={inputClass} /></label>
+          <label><span className={labelClass}>CPO</span>
+            <select name="site" defaultValue={editor.site ?? ""} className={inputClass}>
+              {!editor.site && <option value="">Unassigned</option>}
+              {editor.site && !sites.some((site) => site.code === editor.site) && <option value={editor.site}>{editor.site}</option>}
+              {sites.map((site) => <option key={site.code} value={site.code}>{site.code} · {site.name}</option>)}
+            </select>
+          </label>
+          <label><span className={labelClass}>Resignation date</span><input name="resignationDate" type="date" defaultValue={editor.resignationDate ?? ""} className={inputClass} /></label>
+        </MasterDataDialog>
+      )}
+    </>
   );
 }

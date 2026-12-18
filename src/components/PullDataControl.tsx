@@ -6,8 +6,9 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
 
-export default function PullDataControl({ query }: {
+export default function PullDataControl({ query, autoPull = true }: {
   query: Pick<UseQueryResult, "isFetching" | "isError" | "dataUpdatedAt" | "refetch">;
+  autoPull?: boolean;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -18,8 +19,8 @@ export default function PullDataControl({ query }: {
         Pull data
       </button>
       <span role="status" className="text-xs text-slate-600">
-        Auto pull every 15 min
-        {query.dataUpdatedAt > 0 && <> · Last updated <time dateTime={new Date(query.dataUpdatedAt).toISOString()}>{time.format(query.dataUpdatedAt)}</time></>}
+        {autoPull && "Auto pull every 15 min"}
+        {query.dataUpdatedAt > 0 && <>{autoPull && " · "}Last updated <time dateTime={new Date(query.dataUpdatedAt).toISOString()}>{time.format(query.dataUpdatedAt)}</time></>}
         {query.isError && query.dataUpdatedAt > 0 && <span className="text-amber-800"> · Pull failed. Showing last update.</span>}
       </span>
     </div>

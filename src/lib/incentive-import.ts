@@ -290,7 +290,7 @@ export async function readIncentiveMonth(month: string, employeeId?: string, db:
     });
     const ids = pointers.flatMap(({ lastCursor }) => lastCursor ? [lastCursor] : []);
     const batches = await tx.incentiveImport.findMany({
-      where: { id: { in: ids } }, select: { id: true, siteCode: true, coveredMonths: true },
+      where: { id: { in: ids } }, select: { id: true, siteCode: true, coveredMonths: true, workbookName: true },
     });
     const byId = new Map(batches.map((batch) => [batch.id, batch]));
     const workbooks = pointers.flatMap(({ source, lastCursor }) => {
@@ -312,10 +312,11 @@ export async function readIncentiveMonth(month: string, employeeId?: string, db:
     const confirmedSites = new Set(scoped.filter(({ coveredMonths }) => coveredMonths.includes(month)).map(({ siteCode }) => siteCode));
     const rows = await tx.incentiveEntry.findMany({
       where: { importId: { in: importIds }, workDate: { startsWith: `${month}-` }, employeeId, voided: false },
-      select: { employeeId: true, workDate: true, paymentType: true, qty: true, jobReason: true },
+      select: { importId: true, entryId: true, employeeId: true, workDate: true, paymentType: true, qty: true, jobReason: true },
     });
     return {
       coverageForSite: (site: string | null) => legacy?.coveredMonths.includes(month) || confirmedSites.has(site),
+      sources: new Map(scoped.concat(legacy ? [legacy] : []).map(({ id, workbookName, siteCode }) => [id, { workbookName, siteCode }])),
       rows,
     };
   }, { timeout: 15_000 });

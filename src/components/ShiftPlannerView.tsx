@@ -48,6 +48,7 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
   const [selectedSites, setSelectedSites] = useState<string[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [summaryExpanded, setSummaryExpanded] = useState(true);
   const [dragEmployeeId, setDragEmployeeId] = useState<string | null>(null);
   const [dragOverEmployeeId, setDragOverEmployeeId] = useState<string | null>(null);
   // Which side of the hovered row the dragged driver would land on — drawn
@@ -334,6 +335,8 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
     { label: "Unplanned", key: "unplanned" },
   ];
   const today = todayBangkok();
+  const summaryCell = "sticky align-middle transition-[top] duration-300 ease-in-out motion-reduce:transition-none";
+  const summaryContent = "flex h-[var(--planner-summary-row-height)] items-center overflow-hidden shadow-[inset_0_-1px_0_#e2e8f0] transition-[height] duration-300 ease-in-out motion-reduce:transition-none";
 
   return (
     <main className={`${workspaceClass} h-dvh min-h-0 flex-none overflow-hidden`}>
@@ -342,7 +345,18 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
           <h1 className={titleClass}>Shift Planner</h1>
           <span className="text-xs text-[#405b78]">Planned roster</span>
         </div>
-        <button type="button" className={buttonClass} onClick={() => setShowHistory(true)}>History</button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button type="button" className={`${buttonClass} inline-flex items-center gap-1.5`}
+            aria-expanded={summaryExpanded} aria-controls={summaryRows.map(({ key }) => `planner-summary-${key}`).join(" ")}
+            onClick={() => setSummaryExpanded((expanded) => !expanded)}>
+            Shift summary
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"
+              className={`transition-transform duration-300 ease-in-out motion-reduce:transition-none ${summaryExpanded ? "rotate-180" : ""}`}>
+              <path d="m4 6 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          <button type="button" className={buttonClass} onClick={() => setShowHistory(true)}>History</button>
+        </div>
       </header>
       <div className={`${toolbarClass} flex shrink-0 flex-wrap items-end gap-2`}>
         <div>
@@ -407,7 +421,7 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
 
       <div className={`${panelClass} min-h-0 flex-1 overflow-auto`}
         onPointerDown={startPaint} onPointerMove={movePaint} style={{ touchAction: editing ? "none" : undefined }}>
-        <table ref={tableRef} className="w-full table-fixed border-separate border-spacing-0 text-xs select-none">
+        <table ref={tableRef} className={`w-full table-fixed border-separate border-spacing-0 text-xs select-none ${summaryExpanded ? "[--planner-summary-row-height:2rem]" : "[--planner-summary-row-height:0rem]"}`}>
           <colgroup>
             <col className="w-40" />
             <col className="w-14" />
@@ -430,23 +444,24 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
               })}
             </tr>
             {summaryRows.map(({ label, key, bold }, rowIndex) => {
-              // Every cell gets its own sticky top offset — a sticky thead
-              // only reliably pins a single row across browsers, so with
-              // several stacked rows each one must stick at its own fixed
-              // 32px-tall slot instead of relying on the thead element itself.
-              const topClass = ["top-8", "top-16", "top-24", "top-32", "top-40", "top-48"][rowIndex];
+              // Animate each sticky offset in step with the preceding rows.
+              const top = `calc(2rem + ${rowIndex} * var(--planner-summary-row-height))`;
               // "Total working" gets the spec's green emphasis — it is the
               // headline number dispatchers scan for first.
               const bg = bold ? "bg-emerald-50" : "bg-slate-50";
               const text = bold ? "text-emerald-900" : "text-slate-700";
               return (
-                <tr key={key}>
-                  <th scope="row" className={`sticky ${topClass} left-0 z-30 h-8 border-b border-r border-slate-200 px-2 text-left align-middle font-semibold ${bg} ${bold ? text : "text-slate-600"}`}>{label}</th>
-                  <td className={`sticky ${topClass} left-40 z-30 h-8 border-b border-r border-slate-200 ${bg}`}></td>
+                <tr key={key} id={`planner-summary-${key}`} aria-hidden={!summaryExpanded}>
+                  <th scope="row" style={{ top }} className={`${summaryCell} left-0 z-30 border-r border-slate-200 p-0 text-left font-semibold ${bg} ${bold ? text : "text-slate-600"}`}>
+                    <div className={`${summaryContent} px-2`}><span className="truncate">{label}</span></div>
+                  </th>
+                  <td style={{ top }} className={`${summaryCell} left-40 z-30 border-r border-slate-200 p-0 ${bg}`}><div className={summaryContent} /></td>
                   {summaries.map((count, c) => {
                     const isToday = days[c] === today;
                     return (
-                      <td key={days[c]} className={`sticky ${topClass} z-10 h-8 border-b px-0.5 text-center align-middle tabular-nums ${isToday ? "border-x border-x-blue-200 border-b-blue-200 bg-blue-50" : `border-slate-200 ${bg}`} ${bold ? "font-bold text-emerald-900" : text}`}>{count[key]}</td>
+                      <td key={days[c]} style={{ top }} className={`${summaryCell} z-10 p-0 text-center tabular-nums ${isToday ? "border-x border-x-blue-200 bg-blue-50" : bg} ${bold ? "font-bold text-emerald-900" : text}`}>
+                        <div className={`${summaryContent} justify-center`}>{count[key]}</div>
+                      </td>
                     );
                   })}
                 </tr>

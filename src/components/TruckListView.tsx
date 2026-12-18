@@ -1,11 +1,13 @@
 "use client";
 
-import { buttonClass, controlClass, labelClass, panelClass, tableHeadClass, tableHeadingClass, titleClass, toolbarClass, workspaceClass } from "./ui-styles";
+import { buttonClass, controlClass, labelClass, tableHeadClass, tableHeadingClass, toolbarClass } from "./ui-styles";
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { pageDataQuery, useVehicleSiteSave } from "@/lib/page-data";
 import { vehicleLiveKey, type Vehicle, type VehicleReport } from "@/lib/vehicle-monitoring";
+import { MasterDataLayout, MasterDataTable, masterDataCellClass, masterDataTableClass } from "./MasterDataLayout";
+import PullDataControl from "./PullDataControl";
 
 type Truck = VehicleReport<Vehicle>["rows"][number];
 const vehicleWidth = 192;
@@ -21,27 +23,26 @@ export default function TruckListView() {
   const sites = query.data?.sites ?? [];
   const columns = [...sites.map(({ code }) => code), null];
   const tableWidth = vehicleWidth + sites.length * cpoWidth + unassignedWidth;
+  const updatedAt = query.data?.fetchedAt ? Date.parse(query.data.fetchedAt) : 0;
   const fleet = query.data?.rows ?? [];
   const rows = fleet.filter((row) => `${row.registration} ${row.name}`.toLowerCase().includes(search.trim().toLowerCase()) &&
     (!filter || (row.site ?? "_unassigned") === filter)).sort((a, b) => (a.registration || a.name).localeCompare(b.registration || b.name, "th", { numeric: true }));
 
-  return <main className={`${workspaceClass} h-dvh min-h-0 max-w-[51rem] flex-none overflow-hidden`}>
-    <header className="flex items-center justify-between gap-2">
-      <div><h1 className={titleClass}>Vehicles</h1><p className="mt-1 text-xs text-slate-600">Choose one CPO per vehicle. Changes save automatically.</p></div>
-      <button type="button" className={`${buttonClass} shrink-0 font-medium`} onClick={() => void query.refetch()} disabled={query.isFetching}>{query.isFetching ? "Pulling…" : "Pull data"}</button>
-    </header>
-    <div className={`${toolbarClass} flex flex-wrap items-end gap-2`}>
-      <label className="min-w-36 flex-1"><span className={labelClass}>Vehicle search</span>
-        <input className={`${controlClass} w-full`} type="search" aria-label="Find truck" placeholder="Registration or vehicle name" value={search} onChange={(e) => setSearch(e.target.value)} />
+  return <MasterDataLayout title="Vehicles" actions={<PullDataControl query={{ ...query, dataUpdatedAt: updatedAt }} autoPull={false} />}>
+    <div className={`${toolbarClass} flex shrink-0 flex-wrap items-end gap-2`}>
+      <label className="min-w-36 grow"><span className={labelClass}>Vehicle search</span>
+        <input className={`${controlClass} w-full`} type="search" placeholder="Registration or vehicle name" value={search} onChange={(e) => setSearch(e.target.value)} />
       </label>
       <label><span className={labelClass}>CPO</span><select className={controlClass} aria-label="Filter by assigned CPO" value={filter} onChange={(e) => setFilter(e.target.value)}>
         <option value="">All CPOs</option>{sites.map(({ code }) => <option key={code} value={code}>{code}</option>)}<option value="_unassigned">Unassigned</option>
       </select></label>
+      <button type="button" className={buttonClass} disabled={!search && !filter}
+        onClick={() => { setSearch(""); setFilter(""); }}>Reset filters</button>
     </div>
-    {(query.isError || query.data?.pullFailed) && <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">{query.data?.fetchedAt ? "DTC pull failed. Showing the last fleet snapshot." : "Truck list is temporarily unavailable."}</p>}
-    <section aria-label="Truck CPO assignments" className={`${panelClass} flex min-h-0 flex-1 flex-col overflow-hidden`}>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <table style={{ width: tableWidth }} className="table-fixed border-separate border-spacing-0 text-left text-xs leading-4">
+    {(query.isError || query.data?.pullFailed) && <p role="status" className="shrink-0 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">{query.data?.fetchedAt ? "DTC pull failed. Showing the last fleet snapshot." : "Vehicle list is temporarily unavailable."}</p>}
+    <p className="shrink-0 text-xs text-[#405b78]" id="vehicle-assignment-help">Choose one CPO per vehicle. Changes save automatically.</p>
+    <MasterDataTable label="Vehicles" visible={rows.length} total={fleet.length}>
+        <table style={{ minWidth: tableWidth }} className={masterDataTableClass} aria-describedby="vehicle-assignment-help">
           <colgroup>
             <col style={{ width: vehicleWidth }} />
             {columns.map((code) => <col key={code ?? "none"} style={{ width: code === null ? unassignedWidth : cpoWidth }} />)}
@@ -52,13 +53,11 @@ export default function TruckListView() {
           </tr></thead>
           <tbody>
             {rows.map((row) => <TruckRow key={row.gpsId} row={row} columns={columns} save={saveSite} />)}
-            {!rows.length && <tr><td colSpan={columns.length + 1} className="py-8 text-center text-slate-600">{query.isFetching ? "Loading trucks…" : "No trucks to show."}</td></tr>}
+            {!rows.length && <tr><td colSpan={columns.length + 1} className="px-3 py-8 text-center text-[#405b78]">{query.isFetching ? "Loading vehicles…" : "No vehicles match your filters."}</td></tr>}
           </tbody>
         </table>
-      </div>
-      <p className="border-t border-slate-200 px-3 py-1.5 text-xs text-slate-600">{query.data?.fetchedAt ? `${rows.length} of ${fleet.length} trucks` : "—"}</p>
-    </section>
-  </main>;
+    </MasterDataTable>
+  </MasterDataLayout>;
 }
 
 function TruckRow({ row, columns, save }: { row: Truck; columns: (string | null)[]; save: (gpsId: string, site: string | null) => Promise<void> }) {
@@ -70,7 +69,7 @@ function TruckRow({ row, columns, save }: { row: Truck; columns: (string | null)
     catch { setStatus("error"); }
   }
   return <tr className="group hover:bg-[#f7faff]" aria-busy={status === "saving"}>
-    <th scope="row" className="sticky left-0 z-10 border-r border-b border-[#e0e8f0] bg-white px-2.5 py-1.5 text-left font-semibold group-hover:bg-[#f7faff] sm:px-3">
+    <th scope="row" className={`${masterDataCellClass} sticky left-0 z-10 border-r bg-white text-left font-semibold group-hover:bg-[#f7faff]`}>
       <span className="block truncate" title={label}>{label}</span>
       {row.name && row.name !== label && <span className="block truncate text-[11px] leading-3.5 font-normal text-slate-500" title={row.name}>{row.name}</span>}
       {status === "error" && <span role="alert" className="block text-[11px] font-normal text-rose-800">Save failed. Try again.</span>}

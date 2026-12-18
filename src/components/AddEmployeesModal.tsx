@@ -15,6 +15,7 @@ function emptyRow(firstSite: string): Row {
 export default function AddEmployeesModal({ sites, onChanged }: { sites: Site[]; onChanged: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const [rows, setRows] = useState<Row[]>(() => {
     const first = sites[0]?.code ?? "";
     return [emptyRow(first), emptyRow(first), emptyRow(first)];
@@ -53,15 +54,22 @@ export default function AddEmployeesModal({ sites, onChanged }: { sites: Site[];
     }
 
     setSaving(true);
-    await addEmployeesAction(valid);
-    setSaving(false);
-    reset();
-    setOpen(false);
-    await onChanged();
+    setError("");
+    try {
+      await addEmployeesAction(valid);
+      await onChanged();
+      reset();
+      setOpen(false);
+    } catch {
+      setError("Could not save the drivers. Try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   function handleCancel() {
     reset();
+    setError("");
     setOpen(false);
   }
 
@@ -71,18 +79,20 @@ export default function AddEmployeesModal({ sites, onChanged }: { sites: Site[];
         onClick={() => setOpen(true)}
         className={primaryButtonClass}
       >
-        + Add employees
+        Add drivers
       </button>
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className={`${panelClass} flex max-h-[85vh] w-full max-w-3xl flex-col gap-3 p-3 shadow-xl sm:p-4`}>
+          <div role="dialog" aria-modal="true" aria-labelledby="add-drivers-title"
+            className={`${panelClass} flex max-h-[85dvh] w-full max-w-3xl flex-col gap-3 p-3 shadow-xl sm:p-4`}>
             <div>
-              <h2 className="text-lg font-bold text-gray-900">Add employees</h2>
+              <h2 id="add-drivers-title" className="text-base font-semibold text-slate-950">Add drivers</h2>
               <p className="text-xs text-gray-500">
                 Fill in each row, then Confirm. Rows without an FLS ID and name are ignored.
               </p>
             </div>
+            {error && <p role="alert" className="text-xs text-rose-800">{error}</p>}
 
             <div className={`${panelClass} overflow-auto`}>
               <table className="w-full min-w-[36rem] border-separate border-spacing-0 text-xs">

@@ -17,7 +17,7 @@ export type LiveAttendanceDay = ComputedDay & {
   endGapMinutes: number | null;
   shift: ShiftStatus;
 };
-type EmployeeScan = AlcoholScan & { employeeCode: string };
+type EmployeeScan = AlcoholScan & { employeeCode: string; sourceId: string };
 
 type DriverIdentity = {
   id: string;
@@ -104,7 +104,7 @@ async function getLiveScans(month: AttendanceMonth, pull: boolean): Promise<Empl
       if (typeof record.employee_code !== "string" || !Number.isFinite(+checkinAt) || !Number.isFinite(alcoholValue)) {
         throw new Error("TENKO report contains an invalid scan");
       }
-      return { employeeCode: record.employee_code, checkinAt, alcState: record.alc_state, alcoholValue };
+      return { employeeCode: record.employee_code, sourceId: String(record.id), checkinAt, alcState: record.alc_state, alcoholValue };
     }).filter(({ checkinAt }) => checkinAt >= month.start && checkinAt < month.end);
   } catch (error) {
     console.warn("Could not load TENKO report", month.key, error instanceof Error ? error.name : "Unknown error");
@@ -152,7 +152,7 @@ function dtcMonthRange(month: AttendanceMonth) {
   };
 }
 
-function getOverviewSources(month: AttendanceMonth, pull: boolean) {
+export function getOverviewSources(month: AttendanceMonth, pull = false) {
   return Promise.all([
     prisma.employee.findMany({
       // Month-aware, not a blanket active:true — a driver who resigned
@@ -169,7 +169,7 @@ function getOverviewSources(month: AttendanceMonth, pull: boolean) {
     getLiveScans(month, pull),
     prisma.gpsDriverSession.findMany({
       where: dtcMonthRange(month),
-      select: gpsFields,
+      select: { ...gpsFields, id: true, gpsId: true },
     }),
   ]);
 }

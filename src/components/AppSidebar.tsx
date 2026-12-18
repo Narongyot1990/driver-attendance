@@ -14,6 +14,7 @@ const icons = {
   drivers: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm4-3.87a4 4 0 0 1 0 7.75",
   settings: "M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-5 2v4",
   planner: "M8 2v4m8-4v4M3 10h18M5 6h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm2 8h2m4 0h2m-8 4h2m4 0h2",
+  export: "M12 3v11m-4-4 4 4 4-4M5 15v5h14v-5",
 };
 
 function SidebarIcon({ name }: { name: keyof typeof icons }) {
@@ -61,9 +62,16 @@ export default function AppSidebar() {
             <span className={`${labelClass} text-sm font-bold text-slate-900`}>Driver Attendance</span>
           </div>
           <nav id="app-sidebar-menu" aria-label="Main navigation" className="flex flex-col gap-1 text-sm font-medium">
-            <SidebarLink href="/" label="Attendance" icon="attendance" active={pathname === "/" || pathname.startsWith("/drivers/")} labelClass={labelClass} onNavigate={closeMobile} />
-            <SidebarLink href="/vehicle-monitoring" label="Vehicle Monitoring" icon="vehicles" active={pathname === "/vehicle-monitoring"} labelClass={labelClass} onNavigate={closeMobile} />
-            <SidebarLink href="/operational-actions" label="Operational Action Centre" icon="actions" active={pathname === "/operational-actions"} labelClass={labelClass} onNavigate={closeMobile} />
+            <div role="group" aria-label="Operations" className="space-y-1">
+              <p aria-hidden="true" className={`${labelClass} px-2 pb-0.5 text-[11px] font-semibold text-slate-500`}>Operations</p>
+              <SidebarLink href="/" label="Attendance" icon="attendance" active={pathname === "/" || pathname.startsWith("/drivers/")} labelClass={labelClass} onNavigate={closeMobile} />
+              <SidebarLink href="/vehicle-monitoring" label="Vehicle Monitoring" icon="vehicles" active={pathname === "/vehicle-monitoring"} labelClass={labelClass} onNavigate={closeMobile} />
+              <SidebarLink href="/operational-actions" label="Operational Action Centre" icon="actions" active={pathname === "/operational-actions"} labelClass={labelClass} onNavigate={closeMobile} />
+            </div>
+            <div role="group" aria-label="Excel Recon" className="mt-1.5 space-y-1 border-t border-slate-200 pt-2">
+              <p aria-hidden="true" className={`${labelClass} px-2 pb-0.5 text-[11px] font-semibold text-slate-500`}>Excel Recon</p>
+              <SidebarLink href="/reconciliation-export" label="Reconciliation Export" icon="export" active={pathname === "/reconciliation-export"} labelClass={labelClass} onNavigate={closeMobile} />
+            </div>
             <div role="group" aria-label="Master Data" className="mt-1.5 space-y-1 border-t border-slate-200 pt-2">
               <p aria-hidden="true" className={`${labelClass} px-2 pb-0.5 text-[11px] font-semibold text-slate-500`}>Master Data</p>
               <SidebarLink href="/sites" label="Sites" icon="sites" active={pathname === "/sites"} labelClass={labelClass} onNavigate={closeMobile} />
@@ -71,7 +79,8 @@ export default function AppSidebar() {
               <SidebarLink href="/trucks" label="Vehicles" icon="vehicles" active={pathname === "/trucks"} labelClass={labelClass} onNavigate={closeMobile} />
               <SidebarLink href="/shift-planner" label="Shift Planner" icon="planner" active={pathname === "/shift-planner"} labelClass={labelClass} onNavigate={closeMobile} />
             </div>
-            <div className="mt-1.5 border-t border-slate-200 pt-2">
+            <div role="group" aria-label="Settings" className="mt-1.5 space-y-1 border-t border-slate-200 pt-2">
+              <p aria-hidden="true" className={`${labelClass} px-2 pb-0.5 text-[11px] font-semibold text-slate-500`}>Settings</p>
               <SidebarLink href="/settings" label="Settings" icon="settings" active={pathname === "/settings"} labelClass={labelClass} onNavigate={closeMobile} />
             </div>
           </nav>
