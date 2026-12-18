@@ -57,6 +57,7 @@ export default function AppNavigation({ sidebar, children }: { sidebar: ReactNod
     const month = todayBangkok().slice(0, 7);
     void queryClient.prefetchQuery(pageDataQuery(queryClient, ["attendance", month], `/api/attendance-overview?month=${month}`));
     void queryClient.prefetchQuery(pageDataQuery(queryClient, ["operational-actions", month], `/api/operational-actions?month=${month}`));
+    void queryClient.prefetchQuery(pageDataQuery(queryClient, ["daily-monitoring"], "/api/daily-monitoring"));
   }, [queryClient]);
 
   return (

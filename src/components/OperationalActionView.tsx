@@ -1,20 +1,27 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import OperationalActionCentre from "./OperationalActionCentre";
+import DailyMonitoring from "./DailyMonitoring";
 import PullDataControl from "./PullDataControl";
 import PageLoading from "./PageLoading";
 import type { OperationalActionsData } from "@/app/api/operational-actions/route";
+import type { DailyMonitoringData } from "@/lib/attendance/daily-monitoring";
 import { closedActionStatuses, type OperationalActionRow } from "@/lib/operational-actions";
 import { pageDataQuery, usePageData } from "@/lib/page-data";
 import { shiftAttendanceMonth } from "@/lib/attendance/month";
 
+type Tab = "monitor" | "action";
+
 export default function OperationalActionView({ month, currentMonth }: { month: string; currentMonth: string }) {
+  const [tab, setTab] = useState<Tab>("monitor");
   const queryKey = ["operational-actions", month];
   const query = usePageData<OperationalActionsData>(queryKey, `/api/operational-actions?month=${month}`, (data) => !data.tenkoUnavailable);
+  const monitoringQuery = usePageData<DailyMonitoringData>(["daily-monitoring"], "/api/daily-monitoring", (data) => data.tenkoAvailable);
   const client = useQueryClient();
   const data = query.data;
+  const monitoringData = monitoringQuery.data;
 
   // Once the current month is showing, quietly warm the previous and
   // next month too — switching months then reads from cache instead of
@@ -43,11 +50,30 @@ export default function OperationalActionView({ month, currentMonth }: { month: 
 
   return (
     <>
-      <PullDataControl query={query} />
-      {data ? <OperationalActionCentre key={month} month={month} currentMonth={currentMonth}
-        siteCodes={data.siteCodes} rows={data.rows} tenkoUnavailable={data.tenkoUnavailable} onSaved={onSaved} /> :
-        query.isFetching ? <PageLoading label="Loading action queue" /> :
-          <p role="alert" className="text-sm text-slate-700">Action queue is unavailable. Try Pull data again.</p>}
+      <div role="tablist" aria-label="Operational view" className="flex w-fit gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1">
+        {([["monitor", "Daily Monitoring"], ["action", "Action Queue"]] as const).map(([id, label]) => (
+          <button key={id} role="tab" type="button" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`rounded-md px-3 py-1.5 text-sm font-semibold ${tab === id ? "bg-white text-slate-950 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "monitor" ? (
+        <>
+          <PullDataControl query={monitoringQuery} />
+          {monitoringData ? <DailyMonitoring data={monitoringData} /> :
+            monitoringQuery.isFetching ? <PageLoading label="Loading daily monitoring" /> :
+              <p role="alert" className="text-sm text-slate-700">Daily monitoring is unavailable. Try Pull data again.</p>}
+        </>
+      ) : (
+        <>
+          <PullDataControl query={query} />
+          {data ? <OperationalActionCentre key={month} month={month} currentMonth={currentMonth}
+            siteCodes={data.siteCodes} rows={data.rows} tenkoUnavailable={data.tenkoUnavailable} onSaved={onSaved} /> :
+            query.isFetching ? <PageLoading label="Loading action queue" /> :
+              <p role="alert" className="text-sm text-slate-700">Action queue is unavailable. Try Pull data again.</p>}
+        </>
+      )}
     </>
   );
 }

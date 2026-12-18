@@ -1,8 +1,24 @@
-const DTC_API_BASE_URL = process.env.DTC_API_BASE_URL ?? "https://gps.dtc.co.th:8099";
-const DTC_API_TOKEN_KEY = process.env.DTC_API_TOKEN_KEY;
+const DTC_API_BASE_URL = (process.env.DTC_API_BASE_URL?.trim() || "https://gps.dtc.co.th:8099").replace(/\/+$/, "");
+const DTC_API_TOKEN_KEY = process.env.DTC_API_TOKEN_KEY?.trim();
+
+export class DtcRequestError extends Error {
+  constructor(path: string, reason: string, public readonly httpStatus?: number) {
+    super(`DTC ${path}: ${reason}${httpStatus === undefined ? "" : ` (HTTP ${httpStatus})`}`);
+    this.name = "DtcRequestError";
+  }
+}
+
+function failureReason(value: unknown) {
+  const message = typeof value === "string" ? value : "";
+  if (/ip|white.?list|allow.?list/i.test(message) && /block|deny|reject|allow|limit|lock|restrict/i.test(message)) return "DTC restricted the client IP";
+  if (/rate.?limit|too many|frequen|quota/i.test(message)) return "DTC rate limit";
+  if (/token|unauthori[sz]ed|authenticat/i.test(message)) return "DTC rejected authentication";
+  if (/gps_list|required|invalid parameter/i.test(message)) return "DTC rejected the request parameters";
+  return "DTC rejected the request";
+}
 
 async function dtcPost<T>(path: string, body: Record<string, unknown>, timeout = 120_000): Promise<T> {
-  if (!DTC_API_TOKEN_KEY) throw new Error("DTC_API_TOKEN_KEY is not set");
+  if (!DTC_API_TOKEN_KEY) throw new DtcRequestError(path, "DTC_API_TOKEN_KEY is not set");
 
   const res = await fetch(`${DTC_API_BASE_URL}${path}`, {
     method: "POST",
@@ -16,12 +32,9 @@ async function dtcPost<T>(path: string, body: Record<string, unknown>, timeout =
     signal: AbortSignal.timeout(timeout),
   });
 
-  if (!res.ok) {
-    throw new Error(`DTC ${path} failed: HTTP ${res.status} ${await res.text().catch(() => "")}`);
-  }
-
-  const data = (await res.json()) as { error: boolean; message: string; data: T };
-  if (data.error) throw new Error(`DTC ${path} returned an error: ${data.message}`);
+  const data = await res.json().catch(() => null) as { error?: boolean; message?: string; data?: T } | null;
+  if (!res.ok || data?.error) throw new DtcRequestError(path, failureReason(data?.message), res.status);
+  if (data?.data === undefined) throw new DtcRequestError(path, "response has no data field", res.status);
   return data.data;
 }
 

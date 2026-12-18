@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { parseBangkok, toDateStr } from "@/lib/date";
-import { getDtcNoCardReport, getVehicleSnapshot } from "@/lib/dtc/client";
+import { DtcRequestError, getDtcNoCardReport, getVehicleSnapshot } from "@/lib/dtc/client";
 import { indexDltReport } from "@/lib/vehicle-dlt-actions";
 import { dltActionStatus, type DltCase, type Vehicle, type VehicleIncident, type VehicleReport } from "@/lib/vehicle-monitoring";
 
@@ -30,7 +30,7 @@ function sourceTime(value: unknown) {
 
 async function fetchLive(): Promise<Vehicle[]> {
   const rows = await getVehicleSnapshot();
-  if (!Array.isArray(rows) || !rows.length) throw new Error("Missing DTC vehicle data");
+  if (!Array.isArray(rows) || !rows.length) throw new DtcRequestError("/getRealtimeData", "response has no vehicle records");
   const vehicles = new Map<string, Vehicle>();
   for (const row of rows) {
     const gpsId = clean(row.gps_id);
@@ -52,7 +52,7 @@ async function fetchLive(): Promise<Vehicle[]> {
     const previous = vehicles.get(gpsId);
     if (!previous || (vehicle.observedAt ?? "") > (previous.observedAt ?? "")) vehicles.set(gpsId, vehicle);
   }
-  if (!vehicles.size) throw new Error("Missing DTC vehicle identifiers");
+  if (!vehicles.size) throw new DtcRequestError("/getRealtimeData", "response has no valid GPS identifiers");
   return [...vehicles.values()];
 }
 
@@ -95,9 +95,10 @@ async function getCache<T>(key: string, maxAge: number, pull: boolean, load: () 
         const fetchedAt = new Date();
         saved = await db.update({ where: { key, nextPullAt }, data: { rows: rows as Prisma.InputJsonValue, fetchedAt } });
       } catch (error) {
-        // Full message (not just error.name) stays in Vercel's private
-        // function logs only — never returned from any API response.
-        console.warn("Vehicle data pull failed", key, error instanceof Error ? `${error.name}: ${error.message}` : String(error));
+        const reason = error instanceof DtcRequestError ? error.message
+          : error instanceof Prisma.PrismaClientKnownRequestError ? `Prisma ${error.code}`
+          : error instanceof Error ? error.name : "UnknownError";
+        console.warn("Vehicle data pull failed", key, reason);
         await db.updateMany({ where: { key, nextPullAt }, data: { pullFailed: true } });
         saved = await db.findUniqueOrThrow({ where: { key } });
       }

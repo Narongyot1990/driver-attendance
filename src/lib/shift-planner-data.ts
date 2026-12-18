@@ -34,6 +34,18 @@ export async function readShiftPlanMonth(month: string): Promise<ShiftPlannerDat
   };
 }
 
+// Leaner than readShiftPlanMonth: only the exact dates asked for (Daily
+// Monitoring needs just today + yesterday, not a whole month of rows).
+export async function readShiftPlanForDates(dates: string[]): Promise<Record<string, Record<string, ShiftPlanCode>>> {
+  const rows = await prisma.shiftPlanEntry.findMany({ where: { date: { in: dates } } });
+  const entries: Record<string, Record<string, ShiftPlanCode>> = {};
+  for (const row of rows) {
+    if (!isShiftPlanCode(row.code)) continue;
+    (entries[row.employeeId] ??= {})[row.date] = row.code;
+  }
+  return entries;
+}
+
 export type ShiftPlanCellInput = { employeeId: string; date: string; code: ShiftPlanCode | null };
 
 // One batch write per drag/paint gesture — a whole selection commits
