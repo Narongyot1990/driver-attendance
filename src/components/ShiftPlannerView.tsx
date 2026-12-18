@@ -6,9 +6,8 @@ import { pageDataQuery } from "@/lib/page-data";
 import { todayBangkok } from "@/lib/date";
 import { daysInPlannerMonth, shiftPlanCodes, type ShiftPlanCode } from "@/lib/shift-planner";
 import type { ShiftPlannerData } from "@/lib/shift-planner-data";
-import { OverviewMultiSelect } from "./DriverOverviewTable";
+import { OverviewMultiSelect, controlClass, labelClass } from "./DriverOverviewTable";
 
-const field = "h-9 rounded-md border border-slate-300 bg-white px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
 const weekdayShort = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Asia/Bangkok" });
 
 type Tool = "CLEAR" | ShiftPlanCode;
@@ -289,11 +288,20 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5">
         <h1 className="text-base font-bold whitespace-nowrap text-slate-950">Shift Planner</h1>
         <span className="hidden text-xs text-slate-500 sm:inline">Forward-looking roster — planned intent, not actual attendance.</span>
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <input type="month" aria-label="Month" value={month} onChange={(event) => event.target.value && setMonth(event.target.value)} className={field} />
-          <input type="text" aria-label="Your name (required to save)" value={operator} onChange={(event) => setOperator(event.target.value)} placeholder="Your name (to save)" className={`${field} w-36`} />
+        <div className="ml-auto flex flex-wrap items-end gap-2">
+          <div>
+            <label htmlFor="planner-month" className={labelClass}>Month</label>
+            <input id="planner-month" type="month" value={month} onChange={(event) => event.target.value && setMonth(event.target.value)} className={controlClass} />
+          </div>
+          <div>
+            <label htmlFor="planner-operator" className={labelClass}>Your name</label>
+            <input id="planner-operator" type="text" value={operator} onChange={(event) => setOperator(event.target.value)} placeholder="Required to save" className={`${controlClass} w-32`} />
+          </div>
           <OverviewMultiSelect label="CPO" allLabel="All CPOs" options={data?.sites ?? []} selected={selectedSites} onChange={setSelectedSites} />
-          <input type="search" aria-label="Search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name / FLS ID" className={`${field} w-32`} />
+          <div>
+            <label htmlFor="planner-search" className={labelClass}>Search</label>
+            <input id="planner-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name / FLS ID" className={`${controlClass} w-32`} />
+          </div>
         </div>
       </div>
 
@@ -322,17 +330,22 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
           className="h-8 rounded-md border border-slate-300 bg-white px-2.5 text-sm font-semibold text-slate-700 enabled:hover:bg-slate-100 disabled:opacity-40">
           Paste{hasClipboard ? ` (${clipboard.current?.rows ?? 0}×${clipboard.current?.cols ?? 0})` : ""}
         </button>
-        <span className="h-6 w-px bg-slate-300" aria-hidden="true" />
-        <div className="flex flex-wrap gap-1">
-          {shiftPlanCodes.map(({ code, tone }) => (
-            <span key={code} title={shiftPlanCodes.find((c) => c.code === code)?.label} className={`inline-flex rounded px-1.5 py-0.5 text-[11px] font-semibold ${tone}`}>{code}</span>
+        <div className="ml-auto flex items-center gap-1.5">
+          <span className="h-6 w-px bg-slate-300" aria-hidden="true" />
+          <span className="text-[11px] font-semibold text-slate-500">Legend</span>
+          {shiftPlanCodes.map(({ code, label, tone }) => (
+            <span key={code} title={label} className={`inline-flex rounded px-1.5 py-0.5 text-[11px] font-semibold ${tone}`}>{code}</span>
           ))}
         </div>
-        {editing && !operator.trim() && <span className="text-xs font-medium text-amber-700">Enter your name to start editing.</span>}
-        {editing && operator.trim() && !tool && !selection && <span className="text-xs text-slate-500">Pick a tool and drag to paint, or drag with no tool to select cells to copy. Drag the ⠿ handle to reorder a driver within its CPO.</span>}
-        {editing && selection && <span className="text-xs text-slate-500">Selected — Copy (Ctrl+C), then select a cell and Paste (Ctrl+V).</span>}
-        {saveError && <span role="alert" className="text-xs font-semibold text-rose-700">{saveError}</span>}
       </div>
+      {(editing || saveError) && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 px-0.5 text-xs">
+          {editing && !operator.trim() && <span className="font-medium text-amber-700">Enter your name to start editing.</span>}
+          {editing && operator.trim() && !tool && !selection && <span className="text-slate-500">Pick a tool and drag to paint, or drag with no tool to select cells to copy. Drag the ⠿ handle to reorder a driver within its CPO.</span>}
+          {editing && selection && <span className="text-slate-500">Selected — Copy (Ctrl+C), then select a cell and Paste (Ctrl+V).</span>}
+          {saveError && <span role="alert" className="font-semibold text-rose-700">{saveError}</span>}
+        </div>
+      )}
 
       <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-slate-200 bg-white"
         onPointerDown={startPaint} onPointerMove={movePaint} style={{ touchAction: editing ? "none" : undefined }}>
