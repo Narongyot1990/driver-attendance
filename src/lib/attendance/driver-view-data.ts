@@ -5,13 +5,14 @@ import type { LiveAttendanceDay } from "./queries";
 import { buildMonthCalendar, buildDayDetail, leadingBlankCount } from "./view-model";
 import type { ShiftConfirmationHistory } from "./shift-confirmations";
 import { toDateStr } from "@/lib/date";
+import type { ShiftPlanCode } from "@/lib/shift-planner";
 
 const monthLabelFormat = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "Asia/Bangkok" });
 
 type IncentiveRow = { workDate: string; paymentType: IncentiveType; qty: number; jobReason: string | null };
 
 export function buildDriverAttendanceView(month: AttendanceMonth, employee: { firstName: string; lastName: string; nationalId: string | null; siteCode: string | null; resignationDate: string | null }, {
-  attendanceDays, alcoholTests, gpsSessions, incentiveReport, confirmationHistory, tenkoAvailable,
+  attendanceDays, alcoholTests, gpsSessions, incentiveReport, confirmationHistory, tenkoAvailable, shiftPlan,
 }: {
   attendanceDays: LiveAttendanceDay[];
   alcoholTests: AlcoholScan[];
@@ -19,6 +20,7 @@ export function buildDriverAttendanceView(month: AttendanceMonth, employee: { fi
   incentiveReport: { rows: IncentiveRow[]; coverageConfirmed: boolean };
   confirmationHistory: Record<string, ShiftConfirmationHistory>;
   tenkoAvailable: boolean;
+  shiftPlan: Record<string, ShiftPlanCode>; // "YYYY-MM-DD" -> planned code, from the Shift Planner
 }) {
   const { key, year, month: monthNumber, today } = month;
   const days = buildMonthCalendar(year, monthNumber, attendanceDays, today);
@@ -36,6 +38,7 @@ export function buildDriverAttendanceView(month: AttendanceMonth, employee: { fi
   const detailsByDate = Object.fromEntries(days.map(({ date }) => [
     date, buildDayDetail(year, monthNumber, date, attendanceDays, alcoholTests, gpsSessions, today),
   ]));
+  const shiftPlanByDate = Object.fromEntries(days.map(({ date }) => [date, shiftPlan[fullDate(date)] ?? null]));
   // Per-day shift review state for the confirmation disclosure: the
   // system's own inference (recomputed fresh, so it's always visible even
   // before any confirmation exists), plus the saved record's revision and
@@ -83,7 +86,7 @@ export function buildDriverAttendanceView(month: AttendanceMonth, employee: { fi
   return {
     firstName: employee.firstName, lastName: employee.lastName, siteCode: employee.siteCode,
     resignationDate: employee.resignationDate,
-    days, detailsByDate, incentivesByDate, shiftByDate, tenkoAvailable,
+    days, detailsByDate, incentivesByDate, shiftByDate, shiftPlanByDate, tenkoAvailable,
     monthEvidence, paymentRegisterRows, dtcLinkStatus,
     leadingBlanks: leadingBlankCount(year, monthNumber),
     monthLabel: monthLabelFormat.format(month.start),

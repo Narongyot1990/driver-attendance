@@ -69,7 +69,7 @@ export default function DriverAttendanceView({ id, month, currentMonth, backHref
             ]))}
             incentivesByDate={data.incentivesByDate} leadingBlanks={data.leadingBlanks}
             defaultSelected={selectedDate ? Number(selectedDate.slice(-2)) : data.defaultSelected}
-            todayDate={data.todayDate} employeeId={id} monthKey={month} shiftByDate={data.shiftByDate}
+            todayDate={data.todayDate} employeeId={id} monthKey={month} shiftByDate={data.shiftByDate} shiftPlanByDate={data.shiftPlanByDate}
             monthEvidence={data.monthEvidence} paymentRegisterRows={data.paymentRegisterRows ?? []} dtcLinkStatus={data.dtcLinkStatus}
             tenkoAvailable={data.tenkoAvailable}
             onShiftSaved={() => void query.refetch()} />

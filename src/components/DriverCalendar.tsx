@@ -7,6 +7,7 @@ import type { CalendarDay, DayDetail, DayStatus, EventSource } from "@/lib/atten
 import { formatDuration, formatEndGap } from "@/lib/attendance/duration";
 import { formatIncentiveUnits, getIncentiveUnits, getTotalIncentiveUnits, incentiveTypes, type IncentiveType, type IncentiveUnits } from "@/lib/incentives";
 import { shiftLabels } from "@/lib/attendance/shift";
+import { shiftPlanCodes, type ShiftPlanCode } from "@/lib/shift-planner";
 import { bangkokMidnight, toDateDMY, toDateStr, toTimeStr } from "@/lib/date";
 import ShiftReview, { type ShiftReviewState } from "./ShiftReview";
 
@@ -53,7 +54,7 @@ const sourceStyle = {
   DTC_GPS: "bg-indigo-100 text-indigo-800",
 };
 
-export default function DriverCalendar({ monthLabel, days, leadingBlanks, detailsByDate, defaultSelected, todayDate, incentivesByDate, employeeId, monthKey, shiftByDate, onShiftSaved, monthEvidence, paymentRegisterRows, dtcLinkStatus, tenkoAvailable }: {
+export default function DriverCalendar({ monthLabel, days, leadingBlanks, detailsByDate, defaultSelected, todayDate, incentivesByDate, employeeId, monthKey, shiftByDate, shiftPlanByDate, onShiftSaved, monthEvidence, paymentRegisterRows, dtcLinkStatus, tenkoAvailable }: {
   monthLabel: string;
   days: CalendarDay[];
   leadingBlanks: number;
@@ -64,12 +65,15 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
   employeeId: string;
   monthKey: string;
   shiftByDate: Record<number, ShiftReviewState>;
+  shiftPlanByDate: Record<number, ShiftPlanCode | null>;
   onShiftSaved: () => void;
   monthEvidence: MonthEvidence;
   paymentRegisterRows: PaymentRegisterRow[];
   dtcLinkStatus: "linked" | "unmapped";
   tenkoAvailable: boolean;
 }) {
+  const planToneByCode = Object.fromEntries(shiftPlanCodes.map((c) => [c.code, c.tone]));
+  const planLabelByCode = Object.fromEntries(shiftPlanCodes.map((c) => [c.code, c.label]));
   const [selectedDate, setSelectedDate] = useState(defaultSelected);
   const [view, setView] = useState<(typeof views)[number]["id"]>("calendar");
   const day = days[selectedDate - 1];
@@ -140,9 +144,11 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
                   const checkIn = date.checkIn ? toTimeStr(date.checkIn) : null;
                   const checkOut = date.checkOut ? toTimeStr(date.checkOut) : null;
                   const units = getTotalIncentiveUnits(incentivesByDate[date.date] ?? null) ?? 0;
+                  const plannedCode = shiftPlanByDate[date.date] ?? null;
                   const description = [
                     title,
                     style.label,
+                    plannedCode && `Planned ${planLabelByCode[plannedCode]}`,
                     checkIn && `TENKO Start ${checkIn}`,
                     checkOut && `TENKO End ${checkOut}`,
                     units > 0 && `${formatIncentiveUnits(units)} incentive ${units === 1 ? "unit" : "units"}`,
@@ -158,10 +164,13 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
                       onClick={() => selectDay(date.date)}
                       className={`flex min-h-12 min-w-0 flex-col rounded-md border p-1 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-700 sm:min-h-[3.45rem] sm:px-1.5 2xl:min-h-[clamp(3.5rem,7dvh,5.25rem)] 2xl:p-2 ${selected ? "border-[#1467b1] bg-[#eaf3fc] ring-1 ring-inset ring-[#1467b1]" : date.status === "FUTURE" ? "border-dashed border-slate-200 text-slate-500 hover:bg-slate-50" : "border-slate-200 text-slate-900 hover:border-blue-300 hover:bg-slate-50"}`}
                     >
-                      <span className="flex w-full items-center justify-between gap-0.5">
+                      <span className="flex w-full items-center justify-between gap-1">
                         <span className={`text-xs leading-4 font-semibold tabular-nums 2xl:text-sm ${current ? "underline underline-offset-2" : ""}`}>{date.date}</span>
-                        <span aria-hidden="true" className={`flex size-3.5 shrink-0 items-center justify-center rounded text-[10px] leading-none font-bold sm:size-4 ${style.mark ? style.tone : "invisible"}`}>
-                          {style.mark}
+                        <span className="flex shrink-0 items-center gap-0.5">
+                          {plannedCode && <span aria-hidden="true" title={planLabelByCode[plannedCode]} className={`rounded px-0.5 text-[9px] leading-[14px] font-bold sm:text-[10px] ${planToneByCode[plannedCode]}`}>{plannedCode}</span>}
+                          <span aria-hidden="true" className={`flex size-3.5 shrink-0 items-center justify-center rounded text-[10px] leading-none font-bold sm:size-4 ${style.mark ? style.tone : "invisible"}`}>
+                            {style.mark}
+                          </span>
                         </span>
                       </span>
                       {checkIn && <span aria-hidden="true" className="mt-0.5 hidden text-[10px] leading-3 text-slate-600 tabular-nums sm:block 2xl:mt-1 2xl:text-xs">
@@ -185,6 +194,9 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
                   );
                 })}
                 <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="rounded bg-amber-100 px-1 font-semibold text-amber-950">+</span> Incentive units</span>
+                <span className="inline-flex items-center gap-1 border-l border-gray-200 pl-2.5">
+                  <span aria-hidden="true" className="rounded bg-slate-100 px-1 font-semibold text-slate-700">NS</span> Planned shift (Shift Planner)
+                </span>
                 <a href="#driver-timeline" className="ml-auto font-semibold text-blue-800 underline underline-offset-2 lg:hidden">Day details ↓</a>
               </div>
             </>

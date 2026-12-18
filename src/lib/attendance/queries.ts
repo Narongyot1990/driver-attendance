@@ -8,6 +8,7 @@ import type { AttendanceMonth } from "./month";
 import { buildDriverAttendanceView, type DriverAttendanceViewData } from "./driver-view-data";
 import { inferShiftType, resolveShiftStatus, type ShiftStatus, type ShiftType } from "./shift";
 import { readShiftConfirmationsForMonth, toConfirmationRows, toConfirmationHistoryByDate, type ShiftConfirmationRow } from "./shift-confirmations";
+import { isShiftPlanCode, type ShiftPlanCode } from "@/lib/shift-planner";
 
 export type LiveAttendanceDay = ComputedDay & {
   date: string;
@@ -174,10 +175,16 @@ function getOverviewSources(month: AttendanceMonth, pull: boolean) {
 }
 
 export async function getAttendanceOverview(month: AttendanceMonth, pull = false): Promise<AttendanceOverviewData> {
-  const [[employees, scans, sessions], incentiveReport, confirmationsByEmployee] = await Promise.all([
+  const [[employees, scans, sessions], incentiveReport, confirmationsByEmployee, shiftPlanRows] = await Promise.all([
     getOverviewSources(month, pull), readIncentiveMonth(month.key), readShiftConfirmationsForMonth(month.key),
+    prisma.shiftPlanEntry.findMany({ where: { date: { startsWith: `${month.key}-` } }, select: { employeeId: true, date: true, code: true } }),
   ]);
   const incentivesByEmployee = groupBy(incentiveReport.rows, (row) => row.employeeId);
+  const shiftPlanByEmployee = new Map<string, Record<string, ShiftPlanCode>>();
+  for (const row of shiftPlanRows) {
+    if (!isShiftPlanCode(row.code)) continue;
+    (shiftPlanByEmployee.get(row.employeeId) ?? shiftPlanByEmployee.set(row.employeeId, {}).get(row.employeeId)!)[row.date] = row.code;
+  }
   const scansByEmployee = groupBy(scans ?? [], (scan) => scan.employeeCode);
   const sessionsByPerson = groupBy(sessions, (session) => session.driverPersonalCard);
   const dailyDrivers: AttendanceOverviewData["dailyDrivers"] = [];
@@ -212,6 +219,7 @@ export async function getAttendanceOverview(month: AttendanceMonth, pull = false
       incentiveReport: { rows: incentiveEntries, coverageConfirmed: incentiveCoverageConfirmed },
       confirmationHistory: toConfirmationHistoryByDate(confirmationEntries),
       tenkoAvailable: scans !== null,
+      shiftPlan: shiftPlanByEmployee.get(employee.id) ?? {},
     });
     if (scans) {
       if (days.some((day) => day.status === "IN_PROGRESS")) statuses.push("ON_SHIFT");
@@ -298,7 +306,7 @@ export async function getAttendanceOverview(month: AttendanceMonth, pull = false
 }
 
 export async function getDriverMonthAttendance(employeeId: string, nationalId: string | null, month: AttendanceMonth, siteCode: string | null, pull = false) {
-  const [scans, gpsSessions, incentiveReport, confirmationsByEmployee] = await Promise.all([
+  const [scans, gpsSessions, incentiveReport, confirmationsByEmployee, shiftPlanRows] = await Promise.all([
     getLiveScans(month, pull),
     nationalId ? prisma.gpsDriverSession.findMany({
       where: { driverPersonalCard: nationalId, ...dtcMonthRange(month) },
@@ -306,14 +314,18 @@ export async function getDriverMonthAttendance(employeeId: string, nationalId: s
     }) : [],
     readIncentiveMonth(month.key, employeeId),
     readShiftConfirmationsForMonth(month.key, employeeId),
+    prisma.shiftPlanEntry.findMany({ where: { employeeId, date: { startsWith: `${month.key}-` } }, select: { date: true, code: true } }),
   ]);
   const confirmationEntries = confirmationsByEmployee.get(employeeId) ?? [];
   const alcoholTests = (scans ?? []).filter((scan) => scan.employeeCode === employeeId);
   const attendanceDays = scans ? buildAttendanceDays(alcoholTests, gpsSessions, month, toConfirmationRows(confirmationEntries, employeeId)) : [];
+  const shiftPlan: Record<string, ShiftPlanCode> = {};
+  for (const row of shiftPlanRows) if (isShiftPlanCode(row.code)) shiftPlan[row.date] = row.code;
   return {
     attendanceDays, alcoholTests, confirmationHistory: toConfirmationHistoryByDate(confirmationEntries),
     gpsSessions: gpsSessions.filter((session) => session.startTime >= month.start),
     incentiveReport: { rows: incentiveReport.rows, coverageConfirmed: incentiveReport.coverageForSite(siteCode) },
     tenkoAvailable: scans !== null,
+    shiftPlan,
   };
 }
