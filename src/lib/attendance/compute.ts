@@ -63,11 +63,13 @@ export function getDtcEndGapMinutes(lastTenkoAt: Date | null, lastDtcEndAt: Date
   return (+lastTenkoAt - +lastDtcEndAt) / 60_000;
 }
 
-export function isValidDtcSession({ startTime, endTime }: DrivingSession) {
+type DtcSessionTimes = Pick<DrivingSession, "startTime" | "endTime">;
+
+export function isValidDtcSession({ startTime, endTime }: DtcSessionTimes) {
   return Number.isFinite(+startTime) && Number.isFinite(+endTime) && endTime > startTime;
 }
 
-function summarizeDtcSessions(sessions: DrivingSession[]) {
+export function summarizeDtcSessions(sessions: DtcSessionTimes[]) {
   const valid = sessions
     .filter(isValidDtcSession)
     .sort((left, right) => +left.startTime - +right.startTime);

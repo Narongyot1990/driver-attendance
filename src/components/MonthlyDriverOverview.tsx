@@ -1,5 +1,7 @@
 "use client";
 
+import { panelClass, tableHeadClass, toolbarClass } from "./ui-styles";
+
 import { useState, type ReactNode } from "react";
 import { buttonClass, controlClass, labelClass, OverviewMultiSelect, useOverviewFilterContext } from "./DriverOverviewTable";
 import ColumnPicker, { useVisibleColumns } from "./ColumnPicker";
@@ -153,7 +155,7 @@ export default function MonthlyDriverOverview({ drivers, sites, month, currentMo
 
   return (
     <section id="monthly-attendance" aria-label="Monthly attendance" className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-      <div className="grid min-w-0 shrink-0 grid-cols-2 items-end gap-3 rounded-lg border border-[#d6e2f0] bg-[#f4f7fb] p-3 md:grid-cols-4 2xl:grid-cols-[auto_auto_repeat(4,minmax(5rem,1fr))_minmax(7rem,2fr)_auto]">
+      <div className={`${toolbarClass} grid min-w-0 shrink-0 grid-cols-2 items-end gap-3 md:grid-cols-4 2xl:grid-cols-[auto_auto_repeat(4,minmax(5rem,1fr))_minmax(7rem,2fr)_auto]`}>
         <div className="col-span-2 min-w-0 2xl:col-span-1">
           <label htmlFor="attendance-month" className={labelClass}>Month</label>
           <div className="flex items-center gap-1.5">
@@ -185,7 +187,7 @@ export default function MonthlyDriverOverview({ drivers, sites, month, currentMo
 
       <dl aria-label="Monthly attendance summary" className="flex shrink-0 gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-5 md:overflow-visible md:pb-0">
         {kpis.map(({ label, value }) => (
-          <div key={label} className="flex min-h-16 w-30 shrink-0 flex-col-reverse justify-center gap-1 rounded-lg border border-[#d6e2f0] bg-white px-2.5 py-2 md:w-auto">
+          <div key={label} className={`${panelClass} flex min-h-16 w-30 shrink-0 flex-col-reverse justify-center gap-1 px-2.5 py-2 md:w-auto`}>
             <dt className="text-[11px] leading-tight text-[#405b78]">{label}</dt>
             <dd className="text-xl leading-none font-bold text-slate-900 tabular-nums">{formatIncentiveUnits(value)}</dd>
           </div>
@@ -202,7 +204,7 @@ export default function MonthlyDriverOverview({ drivers, sites, month, currentMo
           <colgroup>
             {visible.map(([key]) => <col key={key} className={key === "name" ? "w-44" : "w-[5.65rem]"} />)}
           </colgroup>
-          <thead className="sticky top-0 z-10 bg-[#f1f5fa]">
+          <thead className={`${tableHeadClass} sticky top-0 z-10`}>
             <tr>
               {visible.map(([key, label], index) => sortableHeading(key, label, frozenClass[index] ? `${frozenClass[index]} bg-[#f1f5fa]` : ""))}
             </tr>

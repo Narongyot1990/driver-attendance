@@ -10,6 +10,7 @@ import PageLoading from "./PageLoading";
 import PullDataControl from "./PullDataControl";
 import SitesTable from "./SitesTable";
 import { OverviewMultiSelect } from "./DriverOverviewTable";
+import { controlClass, labelClass, tabClass, tabGroupClass, toolbarClass } from "./ui-styles";
 
 type StatusFilter = "active" | "inactive" | "all";
 
@@ -18,7 +19,7 @@ export function SitesView() {
   const onChanged = useMasterDataChanged();
   return (
     <>
-      <PullDataControl query={sites} />
+      <div className="flex max-w-3xl justify-end"><PullDataControl query={sites} /></div>
       {sites.data ? <SitesTable sites={sites.data} onChanged={() => onChanged("sites")} /> : <MasterDataStatus pending={sites.isFetching} />}
     </>
   );
@@ -30,6 +31,7 @@ export function EmployeesView() {
   const onChanged = useMasterDataChanged();
   const [status, setStatus] = useState<StatusFilter>("active");
   const [selectedSites, setSelectedSites] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
   const isFetching = employees.isFetching || sites.isFetching;
   const query = {
     ...employees, isFetching, isError: employees.isError || sites.isError,
@@ -39,24 +41,30 @@ export function EmployeesView() {
     },
   };
   const resignedCount = employees.data?.filter((e) => !e.active).length ?? 0;
+  const term = search.trim().toLowerCase();
   const visible = employees.data?.filter((e) =>
     (status === "all" || (status === "active") === e.active) &&
+    `${e.name} ${e.id}`.toLowerCase().includes(term) &&
     (!selectedSites.length || (e.site !== null && selectedSites.includes(e.site))));
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div className="flex flex-wrap items-end gap-2">
-          <PullDataControl query={query} />
-          <div className="flex rounded-md border border-gray-300 bg-white p-0.5 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className={tabGroupClass} aria-label="Employment status" role="group">
             {([["active", "Active"], ["inactive", `Resigned (${resignedCount})`], ["all", "All"]] as const).map(([value, label]) => (
               <button key={value} type="button" aria-pressed={status === value} onClick={() => setStatus(value)}
-                className={`rounded px-2.5 py-1 font-semibold ${status === value ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-gray-100"}`}>
+                className={tabClass(status === value)}>
                 {label}
               </button>
             ))}
           </div>
-          {sites.data && <OverviewMultiSelect label="Site" allLabel="All sites" options={sites.data} selected={selectedSites} onChange={setSelectedSites} />}
-        </div>
+          <PullDataControl query={query} />
+      </div>
+      <div className={`${toolbarClass} flex flex-wrap items-end gap-2`}>
+        {sites.data && <OverviewMultiSelect label="CPO" allLabel="All CPOs" options={sites.data} selected={selectedSites} onChange={setSelectedSites} alignStart />}
+        <label className="min-w-40 flex-1">
+          <span className={labelClass}>Driver search</span>
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name / FLS ID" className={`${controlClass} w-full`} />
+        </label>
         {sites.data && <AddEmployeesModal sites={sites.data} onChanged={() => onChanged("employees")} />}
       </div>
       {visible && sites.data ? <EmployeesTable employees={visible} sites={sites.data} onChanged={() => onChanged("employees")} /> :

@@ -1,5 +1,7 @@
 "use client";
 
+import { controlClass, panelClass, primaryButtonClass } from "./ui-styles";
+
 import { useState, useTransition, type FormEvent } from "react";
 import { saveShiftConfirmation, type SavedShiftConfirmation } from "@/app/drivers/[id]/shift-actions";
 import { shiftLabels, shiftTypes } from "@/lib/attendance/shift";
@@ -13,7 +15,7 @@ export type ShiftReviewState = {
   history: { shift: "DAY" | "NIGHT" | "UNKNOWN"; reason: string; operator: string; recordedAt: string }[];
 };
 
-const field = "h-9 w-full rounded-md border border-gray-300 bg-white px-2.5 text-xs text-slate-900";
+const field = `${controlClass} w-full`;
 
 // Collapsed by default per the Driver Details spec ("Place shift
 // confirmation/correction in a collapsed disclosure"). Saving never moves
@@ -52,7 +54,7 @@ export default function ShiftReview({ employeeId, date, state, onSaved }: {
   }
 
   return (
-    <details className="rounded-lg border border-gray-200 bg-white">
+    <details className={panelClass}>
       <summary className="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-2 text-xs font-semibold text-gray-900">
         <span>Shift review</span>
         <span className="font-normal text-gray-600">
@@ -80,7 +82,7 @@ export default function ShiftReview({ employeeId, date, state, onSaved }: {
             <input name="operator" required maxLength={100} className={field} placeholder="Reviewer name" />
           </label>
           <div className="col-span-2 flex items-end gap-2 sm:col-span-4">
-            <button type="submit" disabled={pending} className="h-9 rounded-md bg-slate-900 px-3 text-xs font-semibold text-white disabled:opacity-50">
+            <button type="submit" disabled={pending} className={primaryButtonClass}>
               {pending ? "Saving…" : "Save confirmation"}
             </button>
             {feedback && <p role={feedback.error ? "alert" : "status"} className={`text-xs ${feedback.error ? "text-rose-700" : "text-emerald-700"}`}>{feedback.text}</p>}

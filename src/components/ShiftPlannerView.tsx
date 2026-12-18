@@ -6,7 +6,8 @@ import { pageDataQuery } from "@/lib/page-data";
 import { todayBangkok } from "@/lib/date";
 import { daysInPlannerMonth, shiftPlanCodes, type ShiftPlanCode } from "@/lib/shift-planner";
 import type { ShiftPlannerData } from "@/lib/shift-planner-data";
-import { OverviewMultiSelect, controlClass, labelClass } from "./DriverOverviewTable";
+import { OverviewMultiSelect } from "./DriverOverviewTable";
+import { buttonClass, controlClass, labelClass, panelClass, primaryButtonClass, tableHeadClass, titleClass, toolbarClass, workspaceClass } from "./ui-styles";
 import ShiftHistoryPanel from "./ShiftHistoryPanel";
 
 const weekdayShort = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Asia/Bangkok" });
@@ -105,12 +106,24 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
   }, [operator]);
 
   function applyCode(cell: Cell, code: ShiftPlanCode | null) {
+    let nextEntries: Record<string, Record<string, ShiftPlanCode>> | null = null;
     setEntries((prev) => {
       const employeeEntries = { ...(prev[cell.employeeId] ?? {}) };
       if (code === null) delete employeeEntries[cell.date];
       else employeeEntries[cell.date] = code;
-      return { ...prev, [cell.employeeId]: employeeEntries };
+      nextEntries = { ...prev, [cell.employeeId]: employeeEntries };
+      return nextEntries;
     });
+    // Also patch the query cache, not just local state — staleTime is
+    // Infinity and nothing ever refetches this query on its own, so without
+    // this a remount (navigate away and back) would re-derive entries from
+    // the stale pre-edit snapshot still sitting in the cache, even though
+    // the save already succeeded on the server. Only a hard reload would
+    // show the real value.
+    if (nextEntries) {
+      const applied = nextEntries;
+      client.setQueryData<ShiftPlannerData>(queryKey, (old) => old && { ...old, entries: applied });
+    }
     pending.current.set(cellKey(cell), code);
     if (flushTimer.current) clearTimeout(flushTimer.current);
     flushTimer.current = setTimeout(flush, 600);
@@ -323,59 +336,56 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
   const today = todayBangkok();
 
   return (
-    <main className="flex h-dvh min-h-0 w-full flex-col gap-1.5 overflow-hidden px-3 py-2 sm:px-5 sm:py-3">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-        <h1 className="text-base font-bold whitespace-nowrap text-slate-950">Shift Planner</h1>
-        <span className="hidden text-xs text-slate-500 sm:inline">Forward-looking roster — planned intent, not actual attendance.</span>
-        <div className="ml-auto flex flex-wrap items-end gap-2">
-          <div>
-            <label htmlFor="planner-month" className={labelClass}>Month</label>
-            <input id="planner-month" type="month" value={month} onChange={(event) => event.target.value && setMonth(event.target.value)} className={controlClass} />
-          </div>
-          <div>
-            <label htmlFor="planner-operator" className={labelClass}>Your name</label>
-            <select id="planner-operator" value={operator} onChange={(event) => setOperator(event.target.value)} className={`${controlClass} w-32`}>
-              {["Admin", "Dispatcher", "Site Leader"].map((role) => <option key={role}>{role}</option>)}
-            </select>
-          </div>
-          <OverviewMultiSelect label="CPO" allLabel="All CPOs" options={data?.sites ?? []} selected={selectedSites} onChange={setSelectedSites} />
-          <div>
-            <label htmlFor="planner-search" className={labelClass}>Search</label>
-            <input id="planner-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name / FLS ID" className={`${controlClass} w-32`} />
-          </div>
-          <button type="button" title="View history" aria-label="View history" onClick={() => setShowHistory(true)}
-            className={`${controlClass} flex items-center gap-1 self-end px-2`}>
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 4v4h4" /><path d="M12 7v5l3 3" />
-            </svg>
-          </button>
+    <main className={`${workspaceClass} h-dvh min-h-0 flex-none overflow-hidden`}>
+      <header className="flex shrink-0 items-center justify-between gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <h1 className={titleClass}>Shift Planner</h1>
+          <span className="text-xs text-[#405b78]">Planned roster</span>
+        </div>
+        <button type="button" className={buttonClass} onClick={() => setShowHistory(true)}>History</button>
+      </header>
+      <div className={`${toolbarClass} flex shrink-0 flex-wrap items-end gap-2`}>
+        <div>
+          <label htmlFor="planner-month" className={labelClass}>Month</label>
+          <input id="planner-month" type="month" value={month} onChange={(event) => event.target.value && setMonth(event.target.value)} className={controlClass} />
+        </div>
+        <div>
+          <label htmlFor="planner-operator" className={labelClass}>Your name</label>
+          <select id="planner-operator" value={operator} onChange={(event) => setOperator(event.target.value)} className={`${controlClass} w-32`}>
+            {["Admin", "Dispatcher", "Site Leader"].map((role) => <option key={role}>{role}</option>)}
+          </select>
+        </div>
+        <OverviewMultiSelect label="CPO" allLabel="All CPOs" options={data?.sites ?? []} selected={selectedSites} onChange={setSelectedSites} />
+        <div className="min-w-36 flex-1">
+          <label htmlFor="planner-search" className={labelClass}>Search</label>
+          <input id="planner-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name / FLS ID" className={`${controlClass} w-full`} />
         </div>
       </div>
       {showHistory && <ShiftHistoryPanel onClose={() => setShowHistory(false)} />}
 
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
+      <div className={`${panelClass} flex shrink-0 flex-wrap items-center gap-1.5 px-2 py-1.5`}>
         <button type="button" aria-pressed={editing} onClick={() => { setEditing((v) => !v); if (editing) { setTool(null); setSelection(null); } }}
-          className={`h-8 rounded-md px-2.5 text-sm font-semibold ${editing ? "bg-blue-600 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}>
+          className={editing ? primaryButtonClass : buttonClass}>
           {editing ? "Editing: On" : "Editing: Off"}
         </button>
         <span className="h-6 w-px bg-slate-300" aria-hidden="true" />
         <button type="button" disabled={!editing} aria-pressed={tool === "CLEAR"} onClick={() => { setTool(tool === "CLEAR" ? null : "CLEAR"); setSelection(null); }}
-          className={`h-8 rounded-md border px-2.5 text-sm font-semibold disabled:opacity-40 ${tool === "CLEAR" ? "border-slate-700 bg-slate-700 text-white" : "border-slate-300 bg-white text-slate-700 enabled:hover:bg-slate-100"}`}>
+          className={`${buttonClass} aria-pressed:border-[#1467b1] aria-pressed:bg-[#eaf3fc] aria-pressed:text-[#175484]`}>
           Clear
         </button>
         {shiftPlanCodes.map(({ code, label, tone }) => (
           <button key={code} type="button" disabled={!editing} title={label} aria-pressed={tool === code} onClick={() => { setTool(tool === code ? null : code); setSelection(null); }}
-            className={`h-8 rounded-md border px-2.5 text-sm font-semibold disabled:opacity-40 ${tool === code ? "border-slate-900 ring-2 ring-slate-900" : "border-slate-300 enabled:hover:brightness-95"} ${tone}`}>
+            className={`h-9 rounded-md border px-2.5 text-xs font-semibold disabled:opacity-50 ${tool === code ? "border-[#1467b1] ring-1 ring-[#1467b1]" : "border-[#cbd9ea] enabled:hover:brightness-95"} ${tone}`}>
             {code}
           </button>
         ))}
         <span className="h-6 w-px bg-slate-300" aria-hidden="true" />
         <button type="button" disabled={!editing || !selection} onClick={() => { setTool(null); copySelection(); }}
-          className="h-8 rounded-md border border-slate-300 bg-white px-2.5 text-sm font-semibold text-slate-700 enabled:hover:bg-slate-100 disabled:opacity-40">
+          className={buttonClass}>
           Copy
         </button>
         <button type="button" disabled={!editing || !hasClipboard || !selection || !operator.trim()} onClick={() => { setTool(null); pasteClipboard(); }}
-          className="h-8 rounded-md border border-slate-300 bg-white px-2.5 text-sm font-semibold text-slate-700 enabled:hover:bg-slate-100 disabled:opacity-40">
+          className={buttonClass}>
           Paste{hasClipboard ? ` (${clipboard.current?.rows ?? 0}×${clipboard.current?.cols ?? 0})` : ""}
         </button>
         <div className="ml-auto flex items-center gap-1.5">
@@ -395,7 +405,7 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-slate-200 bg-white"
+      <div className={`${panelClass} min-h-0 flex-1 overflow-auto`}
         onPointerDown={startPaint} onPointerMove={movePaint} style={{ touchAction: editing ? "none" : undefined }}>
         <table ref={tableRef} className="w-full table-fixed border-separate border-spacing-0 text-xs select-none">
           <colgroup>
@@ -403,16 +413,16 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
             <col className="w-14" />
             {days.map((d) => <col key={d} className="w-9" />)}
           </colgroup>
-          <thead>
+          <thead className={tableHeadClass}>
             <tr>
-              <th scope="col" className="sticky top-0 left-0 z-30 h-8 border-b border-r border-slate-200 bg-slate-50 px-2 text-left align-middle font-semibold text-slate-600">Driver / ID</th>
-              <th scope="col" className="sticky top-0 left-40 z-30 h-8 border-b border-r border-slate-200 bg-slate-50 px-1 text-left align-middle font-semibold text-slate-600">CPO</th>
+              <th scope="col" className={`${tableHeadClass} sticky top-0 left-0 z-30 h-8 border-b border-r border-[#dce6f1] px-2 text-left align-middle font-medium`}>Driver / ID</th>
+              <th scope="col" className={`${tableHeadClass} sticky top-0 left-40 z-30 h-8 border-b border-r border-[#dce6f1] px-1 text-left align-middle font-medium`}>CPO</th>
               {days.map((d) => {
                 const dayNum = Number(d.slice(-2));
                 const weekday = weekdayShort.format(new Date(`${d}T00:00:00+07:00`));
                 const isToday = d === today;
                 return (
-                  <th key={d} scope="col" className={`sticky top-0 z-10 h-8 border-b border-slate-200 px-0.5 text-center align-middle font-medium leading-tight ${isToday ? "border-x border-x-blue-200 bg-blue-50 text-blue-900" : weekday === "Sat" || weekday === "Sun" ? "bg-slate-100 text-slate-500" : "bg-slate-50 text-slate-600"}`}>
+                  <th key={d} scope="col" className={`sticky top-0 z-10 h-8 border-b border-[#dce6f1] px-0.5 text-center align-middle font-medium leading-tight ${isToday ? "border-x border-x-[#cbd9ea] bg-[#eaf3fc] text-[#175484]" : weekday === "Sat" || weekday === "Sun" ? "bg-[#eaf0f7] text-[#405b78]" : tableHeadClass}`}>
                     <div>{dayNum}</div>
                     <div className="text-[9px] font-normal">{weekday}</div>
                   </th>

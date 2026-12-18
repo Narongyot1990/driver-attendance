@@ -26,7 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-[#f4f5f7] text-gray-900">
+      <body className="min-h-full bg-white text-slate-900">
         <AppNavigation sidebar={<AppSidebar />}>{children}</AppNavigation>
       </body>
     </html>

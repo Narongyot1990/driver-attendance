@@ -1,5 +1,7 @@
 "use client";
 
+import { buttonClass, controlClass, panelClass, primaryButtonClass, tableHeadClass, tableHeadingClass } from "./ui-styles";
+
 import { useState } from "react";
 import { addEmployeesAction } from "@/app/employees/actions";
 
@@ -67,14 +69,14 @@ export default function AddEmployeesModal({ sites, onChanged }: { sites: Site[];
     <>
       <button
         onClick={() => setOpen(true)}
-        className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800"
+        className={primaryButtonClass}
       >
         + Add employees
       </button>
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="flex max-h-[85vh] w-full max-w-3xl flex-col gap-4 rounded-2xl bg-white p-6 shadow-xl">
+          <div className={`${panelClass} flex max-h-[85vh] w-full max-w-3xl flex-col gap-3 p-3 shadow-xl sm:p-4`}>
             <div>
               <h2 className="text-lg font-bold text-gray-900">Add employees</h2>
               <p className="text-xs text-gray-500">
@@ -82,10 +84,10 @@ export default function AddEmployeesModal({ sites, onChanged }: { sites: Site[];
               </p>
             </div>
 
-            <div className="overflow-auto rounded-xl border border-gray-200">
-              <table className="w-full border-collapse text-sm">
-                <thead>
-                  <tr className="bg-gray-50">
+            <div className={`${panelClass} overflow-auto`}>
+              <table className="w-full min-w-[36rem] border-separate border-spacing-0 text-xs">
+                <thead className={`${tableHeadClass} sticky top-0 z-10`}>
+                  <tr>
                     <Th>National ID</Th>
                     <Th>FLS ID</Th>
                     <Th>Driver name</Th>
@@ -102,7 +104,7 @@ export default function AddEmployeesModal({ sites, onChanged }: { sites: Site[];
                           onChange={(e) => updateRow(i, { nationalId: e.target.value })}
                           placeholder="1234567890123"
                           maxLength={13}
-                          className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                          className={`${controlClass} w-full`}
                         />
                       </Td>
                       <Td>
@@ -110,7 +112,7 @@ export default function AddEmployeesModal({ sites, onChanged }: { sites: Site[];
                           value={row.flsId}
                           onChange={(e) => updateRow(i, { flsId: e.target.value })}
                           placeholder="FLS000"
-                          className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                          className={`${controlClass} w-full`}
                         />
                       </Td>
                       <Td>
@@ -118,14 +120,14 @@ export default function AddEmployeesModal({ sites, onChanged }: { sites: Site[];
                           value={row.name}
                           onChange={(e) => updateRow(i, { name: e.target.value })}
                           placeholder="Firstname Lastname"
-                          className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                          className={`${controlClass} w-full`}
                         />
                       </Td>
                       <Td>
                         <select
                           value={row.site}
                           onChange={(e) => updateRow(i, { site: e.target.value })}
-                          className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                          className={`${controlClass} w-full`}
                         >
                           {sites.map((s) => (
                             <option key={s.code} value={s.code}>
@@ -151,7 +153,7 @@ export default function AddEmployeesModal({ sites, onChanged }: { sites: Site[];
 
             <button
               onClick={addRow}
-              className="self-start rounded-lg border border-dashed border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-600 hover:bg-gray-50"
+              className={`${buttonClass} self-start`}
             >
               + Add more
             </button>
@@ -159,14 +161,14 @@ export default function AddEmployeesModal({ sites, onChanged }: { sites: Site[];
             <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
               <button
                 onClick={handleCancel}
-                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                className={buttonClass}
               >
                 Cancel
               </button>
               <button
                 onClick={handleConfirm}
                 disabled={saving}
-                className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-50"
+                className={primaryButtonClass}
               >
                 {saving ? "Saving…" : "Confirm"}
               </button>
@@ -180,12 +182,12 @@ export default function AddEmployeesModal({ sites, onChanged }: { sites: Site[];
 
 function Th({ children }: { children?: React.ReactNode }) {
   return (
-    <th className="whitespace-nowrap px-2.5 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+    <th scope="col" className={tableHeadingClass}>
       {children}
     </th>
   );
 }
 
 function Td({ children }: { children: React.ReactNode }) {
-  return <td className="px-2.5 py-2">{children}</td>;
+  return <td className="border-b border-[#e0e8f0] px-2.5 py-1.5">{children}</td>;
 }

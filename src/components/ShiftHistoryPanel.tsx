@@ -1,5 +1,7 @@
 "use client";
 
+import { buttonClass, toolbarClass } from "./ui-styles";
+
 import { useEffect, useState } from "react";
 import { bangkokMidnight, toTimeStr } from "@/lib/date";
 import type { ShiftPlanChangeRow } from "@/lib/shift-planner-data";
@@ -32,7 +34,7 @@ function describe(change: ShiftPlanChangeRow) {
 function HistoryCard({ change }: { change: ShiftPlanChangeRow }) {
   const changedAt = new Date(change.changedAt);
   return (
-    <li className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
+    <li className={`${toolbarClass} text-xs`}>
       <div className="flex items-start justify-between gap-2 text-slate-500">
         <span>{histDate(changedAt)} {toTimeStr(changedAt)}</span>
         <span className="shrink-0 font-medium text-slate-400">{relativeTime(change.changedAt)}</span>
@@ -75,7 +77,7 @@ export default function ShiftHistoryPanel({ onClose }: { onClose: () => void }) 
       <div className="relative flex h-full w-full max-w-sm flex-col gap-2.5 overflow-hidden bg-white p-3 shadow-xl">
         <div className="flex shrink-0 items-center justify-between">
           <h2 className="text-sm font-bold text-slate-950">History</h2>
-          <button type="button" onClick={onClose} aria-label="Close history" className="rounded-md border border-slate-300 px-2 py-1 text-sm">✕</button>
+          <button type="button" onClick={onClose} aria-label="Close history" className={`${buttonClass} w-9 px-0`}>✕</button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {changes === null ? (

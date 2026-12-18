@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 import DriverDetailsLink from "./DriverDetailsLink";
-import { controlClass } from "./DriverOverviewTable";
+import { controlClass, labelClass, panelClass as panel, tableHeadClass, tableHeadingClass, tableHoverClass, toolbarClass } from "./ui-styles";
 import { formatDuration, formatEndGap } from "@/lib/attendance/duration";
 import type { DailyMonitoringData, MonitoringRow, MonitoringStatus } from "@/lib/attendance/daily-monitoring";
 
-const panel = "rounded-xl border border-slate-200 bg-white shadow-sm";
 const field = `${controlClass} min-w-0`;
 
 type Cohort = "day" | "night" | "previous";
@@ -46,32 +45,32 @@ function MonitoringTable({ rows, workMonth, site, missingOnly, attentionOnly }: 
     (!missingOnly || row.testsCount === 0) &&
     (!attentionOnly || !["recorded", "complete", "scheduled"].includes(row.status)));
   return (
-    <div className="overflow-x-auto rounded-b-xl">
+    <div className="max-h-[60dvh] min-h-0 overflow-auto lg:max-h-none">
       <table className="w-full min-w-[56rem] text-left text-xs">
-        <thead className="sticky top-0 bg-slate-50 text-slate-600">
+        <thead className={`${tableHeadClass} sticky top-0 z-10`}>
           <tr>{["Driver / ID", "Planned", "Tenko start", "First DTC in", "Latest DTC out", "Tenko end", "Start gap", "End gap", "DTC session total", "Status", ""].map((label) => (
-            <th key={label} scope="col" className="px-2.5 py-2.5">{label}</th>
+            <th key={label} scope="col" className={tableHeadingClass}>{label}</th>
           ))}</tr>
         </thead>
         <tbody>
           {visible.map((row) => {
             const finding = findingText[row.status];
             return (
-              <tr key={row.id} className="hover:bg-slate-50">
-                <td className="border-t border-slate-100 p-2.5">
+              <tr key={row.id} className={tableHoverClass}>
+                <td className="border-b border-[#e0e8f0] px-2.5 py-2">
                   <DriverDetailsLink id={row.id} month={workMonth} className="text-left font-semibold text-[#1467b1] hover:underline">{row.name}</DriverDetailsLink>
                   <small className="block font-normal text-slate-600">{row.id} · {row.site ?? "Unassigned"}</small>
                 </td>
-                <td className="border-t border-slate-100 p-2.5">{row.planned === "DS" ? "Day shift" : "Night shift"}</td>
-                <td className="border-t border-slate-100 p-2.5"><Cell value={row.pre} /></td>
-                <td className="border-t border-slate-100 p-2.5"><Cell value={row.dtcFirst} /></td>
-                <td className="border-t border-slate-100 p-2.5"><Cell value={row.dtcLast} /></td>
-                <td className="border-t border-slate-100 p-2.5"><Cell value={row.post} /></td>
-                <td className="border-t border-slate-100 p-2.5">{formatEndGap(row.startGapMinutes)}</td>
-                <td className="border-t border-slate-100 p-2.5">{formatEndGap(row.endGapMinutes)}</td>
-                <td className="border-t border-slate-100 p-2.5">{formatDuration(row.dtcTotalMinutes)}</td>
-                <td className="border-t border-slate-100 p-2.5"><StatusPill status={row.status} /></td>
-                <td className="border-t border-slate-100 p-2.5">
+                <td className="border-b border-[#e0e8f0] px-2.5 py-2">{row.planned === "DS" ? "Day shift" : "Night shift"}</td>
+                <td className="border-b border-[#e0e8f0] px-2.5 py-2"><Cell value={row.pre} /></td>
+                <td className="border-b border-[#e0e8f0] px-2.5 py-2"><Cell value={row.dtcFirst} /></td>
+                <td className="border-b border-[#e0e8f0] px-2.5 py-2"><Cell value={row.dtcLast} /></td>
+                <td className="border-b border-[#e0e8f0] px-2.5 py-2"><Cell value={row.post} /></td>
+                <td className="border-b border-[#e0e8f0] px-2.5 py-2">{formatEndGap(row.startGapMinutes)}</td>
+                <td className="border-b border-[#e0e8f0] px-2.5 py-2">{formatEndGap(row.endGapMinutes)}</td>
+                <td className="border-b border-[#e0e8f0] px-2.5 py-2">{formatDuration(row.dtcTotalMinutes)}</td>
+                <td className="border-b border-[#e0e8f0] px-2.5 py-2"><StatusPill status={row.status} /></td>
+                <td className="border-b border-[#e0e8f0] px-2.5 py-2">
                   {finding && <DriverDetailsLink id={row.id} month={workMonth} className={`${field} inline-flex items-center`} title={finding.finding}>Review case</DriverDetailsLink>}
                 </td>
               </tr>
@@ -104,24 +103,24 @@ export default function DailyMonitoring({ data }: { data: DailyMonitoringData })
   const titles: Record<Cohort, { title: string; desc: string }> = {
     day: { title: "Day shift · planned today", desc: "Standard 07:00–19:00. Missing records are candidates for contact, not confirmed misconduct." },
     night: { title: "Night shift · planned tonight", desc: "Standard 19:00–07:00 next day. Evidence not yet due still shows as Not due, not missing." },
-    previous: { title: `Previous night shift · completion review`, desc: `Operational work date ${data.previousDate}. Pre-test and first DTC come from that date; post-test and last DTC are read from ${data.date}.` },
+    previous: { title: `Previous night shift · completion review`, desc: `Evidence window ${data.previousDate} 17:00 to ${data.date} 07:00 ICT.` },
   };
 
   return (
     <>
       {!data.tenkoAvailable && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">Live TENKO data is unavailable. Evidence shown may be stale.</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="CPO" value={site} onChange={(event) => setSite(event.target.value)} className={field}>
+      <div className={`${toolbarClass} flex shrink-0 flex-wrap items-end gap-2`}>
+        <label><span className={labelClass}>CPO</span><select aria-label="CPO" value={site} onChange={(event) => setSite(event.target.value)} className={field}>
           <option value="">All CPOs</option>
           {data.siteCodes.map((value) => <option key={value}>{value}</option>)}
-        </select>
-        <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={attentionOnly} onChange={(event) => setAttentionOnly(event.target.checked)} /> Requires attention only</label>
+        </select></label>
+        <label className="flex h-9 items-center gap-1.5 text-xs"><input type="checkbox" checked={attentionOnly} onChange={(event) => setAttentionOnly(event.target.checked)} /> Requires attention only</label>
       </div>
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {cards.map((card) => (
           <button key={card.key} type="button" aria-pressed={cohort === card.key}
             onClick={() => { if (card.key === "missing") { setCohort("day"); setMissingOnly(true); } else { setCohort(card.key); setMissingOnly(false); } }}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left shadow-sm aria-pressed:ring-2 aria-pressed:ring-[#1467b1]">
+            className={`${panel} px-3 py-2 text-left aria-pressed:border-[#1467b1] aria-pressed:bg-[#eaf3fc]`}>
             <span className="block text-xs font-medium sm:text-sm">{card.label}</span>
             <span className={`text-xl font-bold tabular-nums sm:text-2xl ${card.tone ?? ""}`}>{card.count}</span>
             <span className="block text-xs text-slate-600">{card.detail}</span>

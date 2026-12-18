@@ -1,5 +1,7 @@
 "use client";
 
+import { tabClass, tabGroupClass } from "./ui-styles";
+
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import OperationalActionCentre from "./OperationalActionCentre";
@@ -50,24 +52,25 @@ export default function OperationalActionView({ month, currentMonth }: { month: 
 
   return (
     <>
-      <div role="tablist" aria-label="Operational view" className="flex w-fit gap-1 rounded-lg border border-[#d6e2f0] bg-[#f4f7fb] p-1">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <div role="tablist" aria-label="Operational view" className={tabGroupClass}>
         {([["monitor", "Daily Monitoring"], ["action", "Action Queue"]] as const).map(([id, label]) => (
           <button key={id} role="tab" type="button" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`rounded-md px-3 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#1467b1] ${tab === id ? "bg-[#1467b1] text-white" : "text-[#405b78] hover:bg-[#eaf3fc]"}`}>
+            className={tabClass(tab === id)}>
             {label}
           </button>
         ))}
+        </div>
+        <PullDataControl query={tab === "monitor" ? monitoringQuery : query} />
       </div>
       {tab === "monitor" ? (
         <>
-          <PullDataControl query={monitoringQuery} />
           {monitoringData ? <DailyMonitoring data={monitoringData} /> :
             monitoringQuery.isFetching ? <PageLoading label="Loading daily monitoring" /> :
               <p role="alert" className="text-sm text-slate-700">Daily monitoring is unavailable. Try Pull data again.</p>}
         </>
       ) : (
         <>
-          <PullDataControl query={query} />
           {data ? <OperationalActionCentre key={month} month={month} currentMonth={currentMonth}
             siteCodes={data.siteCodes} rows={data.rows} tenkoUnavailable={data.tenkoUnavailable} onSaved={onSaved} /> :
             query.isFetching ? <PageLoading label="Loading action queue" /> :

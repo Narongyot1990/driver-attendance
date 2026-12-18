@@ -1,5 +1,7 @@
 "use client";
 
+import { tabClass, tabGroupClass } from "./ui-styles";
+
 import Link from "next/link";
 import { useEffect } from "react";
 import { useSearchParams } from "next/navigation";
@@ -83,14 +85,14 @@ export default function AttendanceOverviewViews({ today }: { today: string }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <nav aria-label="Attendance view" className="flex w-fit gap-1 rounded-lg border border-[#d6e2f0] bg-[#f4f7fb] p-1">
+        <nav aria-label="Attendance view" className={tabGroupClass}>
           {views.map(({ label, href, active }) => (
             <Link key={label} href={href} prefetch={false} aria-current={active ? "page" : undefined}
               onNavigate={(event) => {
                 event.preventDefault();
                 if (!active) window.history.pushState(null, "", href);
               }}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#1467b1] ${active ? "bg-[#1467b1] text-white" : "text-[#405b78] hover:bg-[#eaf3fc]"}`}>
+              className={tabClass(active)}>
               {label}
             </Link>
           ))}

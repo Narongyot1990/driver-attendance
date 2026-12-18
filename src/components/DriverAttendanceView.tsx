@@ -1,5 +1,7 @@
 "use client";
 
+import { titleClass, toolbarClass, workspaceClass } from "./ui-styles";
+
 import { useEffect } from "react";
 import AttendanceMonthPicker, { AttendanceMonthUnavailable } from "./AttendanceMonthPicker";
 import DriverCalendar from "./DriverCalendar";
@@ -26,17 +28,17 @@ export default function DriverAttendanceView({ id, month, currentMonth, backHref
   }, [client, id, month, currentMonth, data]);
 
   return (
-    <main className="mx-auto flex w-full max-w-[92rem] flex-col gap-2.5 px-3 py-3 sm:px-4 lg:px-5 2xl:max-w-none 2xl:gap-3 2xl:px-7">
-      <NavigationLink href={backHref} prefetch className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-blue-900">
+    <main className={workspaceClass}>
+      <NavigationLink href={backHref} prefetch className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-[#1467b1]">
         &larr; Back to all drivers
       </NavigationLink>
-      <header className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 sm:px-4">
+      <header className={`${toolbarClass} flex flex-wrap items-center justify-between gap-2`}>
         <div className="flex min-w-0 items-center gap-2.5">
-          <div aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xs font-bold text-blue-900">
+          <div aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-md bg-[#eaf3fc] text-xs font-bold text-[#175484]">
             {`${data?.firstName[0] ?? ""}${data?.lastName[0] ?? ""}`.toUpperCase()}
           </div>
           <div>
-            {data && <h1 className="text-lg leading-tight font-bold wrap-anywhere text-gray-900 sm:text-xl">{data.firstName} {data.lastName}</h1>}
+            {data && <h1 className={`${titleClass} wrap-anywhere`}>{data.firstName} {data.lastName}</h1>}
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
               <span>{id}</span>
               {data?.siteCode && <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700">{data.siteCode}</span>}

@@ -1,13 +1,15 @@
 "use client";
 
+import { buttonClass, controlClass, panelClass, tableHeadClass, tableHeadingClass, tableHoverClass } from "./ui-styles";
+
 import { useState } from "react";
 import { updateEmployeeAction, removeEmployeeAction, type EmployeeRow } from "@/app/employees/actions";
 import { todayBangkok } from "@/lib/date";
 
 type Site = { code: string; name: string };
 
-const cell = "border border-gray-200 px-2 py-1 align-middle";
-const cellInput = "w-full rounded border border-gray-300 bg-white px-1.5 py-1 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
+const cell = "border-b border-[#e0e8f0] px-2.5 py-1.5 align-middle";
+const cellInput = `${controlClass} h-8 w-full px-1.5`;
 
 export default function EmployeesTable({ employees, sites, onChanged }: { employees: EmployeeRow[]; sites: Site[]; onChanged: () => Promise<void> }) {
   const today = todayBangkok();
@@ -27,14 +29,14 @@ export default function EmployeesTable({ employees, sites, onChanged }: { employ
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-gray-300 bg-white">
+    <div className={`${panelClass} min-w-0 overflow-hidden`}>
       <div className="max-h-[75dvh] overflow-auto">
-        <table className="w-full table-fixed border-collapse text-sm select-none">
+        <table className="w-full min-w-[53rem] table-fixed border-separate border-spacing-0 text-xs select-none">
           <colgroup>
             <col className="w-36" /><col className="w-24" /><col className="w-56" /><col className="w-24" />
             <col className="w-36" /><col className="w-44" /><col className="w-10" />
           </colgroup>
-          <thead className="sticky top-0 z-10 bg-gray-100">
+          <thead className={`${tableHeadClass} sticky top-0 z-30`}>
             <tr>
               <Th>National ID</Th>
               <Th>FLS ID</Th>
@@ -46,11 +48,11 @@ export default function EmployeesTable({ employees, sites, onChanged }: { employ
             </tr>
           </thead>
           <tbody>
-            {employees.map((e, index) => {
+            {employees.map((e) => {
               const editing = editingId === e.id;
               const resigned = !!e.resignationDate && e.resignationDate <= today;
               return (
-                <tr key={e.id} className={`${index % 2 ? "bg-gray-50/60" : "bg-white"} ${editing ? "bg-blue-50/40" : "hover:bg-blue-50/30"}`}>
+                <tr key={e.id} className={editing ? "bg-[#eaf3fc]" : tableHoverClass}>
                   <td className={cell}>
                     {editing ? (
                       <input defaultValue={e.nationalId} maxLength={13} onBlur={(ev) => handleUpdate(e.id, { nationalId: ev.target.value.trim() })} className={cellInput} />
@@ -82,15 +84,15 @@ export default function EmployeesTable({ employees, sites, onChanged }: { employ
                   <td className={`${cell} relative text-center`}>
                     <button type="button" aria-label="Row actions" aria-haspopup="menu" aria-expanded={menuId === e.id}
                       onClick={() => setMenuId(menuId === e.id ? null : e.id)}
-                      className="rounded px-1.5 py-1 text-gray-500 hover:bg-gray-200">
+                      className={`${buttonClass} h-7 w-7 px-0`}>
                       ⋯
                     </button>
                     {menuId === e.id && (
                       <>
                         <div className="fixed inset-0 z-10" onClick={() => setMenuId(null)} />
-                        <div role="menu" className="absolute top-full right-1 z-20 w-32 rounded-md border border-gray-200 bg-white py-1 text-left text-sm shadow-lg">
+                        <div role="menu" className={`${panelClass} absolute top-full right-1 z-20 w-32 py-1 text-left text-xs shadow-lg`}>
                           <button role="menuitem" type="button" onClick={() => { setEditingId(editing ? null : e.id); setMenuId(null); }}
-                            className="block w-full px-3 py-1.5 text-left font-medium text-gray-700 hover:bg-gray-100">
+                            className="block w-full px-3 py-1.5 text-left font-medium text-gray-700 hover:bg-[#edf5fc]">
                             {editing ? "Done editing" : "Edit"}
                           </button>
                           <button role="menuitem" type="button" onClick={() => handleRemove(e.id, e.name)}
@@ -120,7 +122,7 @@ export default function EmployeesTable({ employees, sites, onChanged }: { employ
 
 function Th({ children }: { children?: React.ReactNode }) {
   return (
-    <th className="whitespace-nowrap border border-gray-300 px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+    <th scope="col" className={`${tableHeadingClass} whitespace-nowrap`}>
       {children}
     </th>
   );

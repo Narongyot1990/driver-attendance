@@ -1,5 +1,7 @@
 "use client";
 
+import { buttonClass, panelClass, rowBorderClass, tabClass, tabGroupClass, tableHeadClass, tableHeadingClass, tableHoverClass } from "./ui-styles";
+
 import { useState } from "react";
 import type { CalendarDay, DayDetail, DayStatus, EventSource } from "@/lib/attendance/view-model";
 import { formatDuration, formatEndGap } from "@/lib/attendance/duration";
@@ -20,7 +22,7 @@ const dayStyles: Record<DayStatus, { label: string; mark: string; tone: string }
 const calendarLegend = ["COMPLETE", "IN_PROGRESS", "NEEDS_REVIEW", "ABSENT"] as const;
 const views = [{ id: "calendar", label: "Calendar" }, { id: "list", label: "List" }, { id: "payments", label: "Payments" }] as const;
 const paymentTone = "border-amber-200 bg-amber-50 text-amber-950";
-const monthTableScroll = "overflow-auto rounded-lg border border-slate-200 focus-visible:outline-2 focus-visible:outline-blue-700 lg:max-h-[clamp(14rem,calc(100dvh-25rem),50rem)]";
+const monthTableScroll = `${panelClass} overflow-auto focus-visible:outline-2 focus-visible:outline-[#1467b1] lg:max-h-[clamp(14rem,calc(100dvh-25rem),50rem)]`;
 const summaryLabels = [
   "Date", "Shift", "Status", "Tenko records", "Tenko start*", "Tenko end*", "Attendance window",
   "DTC first", "DTC last", "DTC sessions", "DTC session total", "DTC reported running", "Driving time (verified)",
@@ -109,13 +111,13 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
       </section>
 
       <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1.06fr)_minmax(0,1fr)] lg:items-start 2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] 2xl:gap-4">
-        <section id="driver-month-view" aria-labelledby="calendar-title" className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-3.5 2xl:p-4">
+        <section id="driver-month-view" aria-labelledby="calendar-title" className={`${panelClass} min-w-0 p-3 sm:p-3.5 2xl:p-4`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 id="calendar-title" className="text-sm font-semibold text-slate-900 sm:text-base">{monthLabel}</h2>
-            <div role="group" aria-label="Attendance view" className="inline-flex rounded-lg bg-slate-100 p-0.5">
+            <div role="group" aria-label="Attendance view" className={tabGroupClass}>
               {views.map(({ id, label }) => (
                 <button key={id} type="button" aria-pressed={view === id} aria-controls="driver-month-view" onClick={() => setView(id)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${view === id ? "bg-white text-blue-900 shadow-sm" : "text-slate-600 hover:bg-white/70"}`}>
+                  className={tabClass(view === id)}>
                   {label}
                 </button>
               ))}
@@ -154,7 +156,7 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
                       aria-current={current ? "date" : undefined}
                       aria-controls="driver-timeline"
                       onClick={() => selectDay(date.date)}
-                      className={`flex min-h-12 min-w-0 flex-col rounded-md border p-1 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-700 sm:min-h-[3.45rem] sm:px-1.5 2xl:min-h-[clamp(3.5rem,7dvh,5.25rem)] 2xl:p-2 ${selected ? "border-blue-700 bg-blue-50 ring-1 ring-inset ring-blue-700" : date.status === "FUTURE" ? "border-dashed border-slate-200 text-slate-500 hover:bg-slate-50" : "border-slate-200 text-slate-900 hover:border-blue-300 hover:bg-slate-50"}`}
+                      className={`flex min-h-12 min-w-0 flex-col rounded-md border p-1 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-700 sm:min-h-[3.45rem] sm:px-1.5 2xl:min-h-[clamp(3.5rem,7dvh,5.25rem)] 2xl:p-2 ${selected ? "border-[#1467b1] bg-[#eaf3fc] ring-1 ring-inset ring-[#1467b1]" : date.status === "FUTURE" ? "border-dashed border-slate-200 text-slate-500 hover:bg-slate-50" : "border-slate-200 text-slate-900 hover:border-blue-300 hover:bg-slate-50"}`}
                     >
                       <span className="flex w-full items-center justify-between gap-0.5">
                         <span className={`text-xs leading-4 font-semibold tabular-nums 2xl:text-sm ${current ? "underline underline-offset-2" : ""}`}>{date.date}</span>
@@ -189,16 +191,16 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
           ) : view === "list" ? (
             <div role="region" aria-label="Monthly attendance table" tabIndex={0} className={`max-h-96 ${monthTableScroll}`}>
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-gray-50 text-gray-600">
+                <thead className={`${tableHeadClass} sticky top-0 z-10`}>
                   <tr>{summaryLabels.map((label) => (
-                    <th key={label} scope="col" className={`px-2.5 py-2 font-medium whitespace-normal ${label.startsWith("Tenko") ? "bg-teal-50 text-teal-800" : label.startsWith("DTC") || label === "Driving time (verified)" ? "bg-violet-50 text-violet-800" : ""}`}>
+                    <th key={label} scope="col" className={`${tableHeadingClass} whitespace-normal ${label.startsWith("Tenko") ? "bg-teal-50 text-teal-800" : label.startsWith("DTC") || label === "Driving time (verified)" ? "bg-violet-50 text-violet-800" : ""}`}>
                       {label}
                     </th>
                   ))}</tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className={rowBorderClass}>
                   {days.filter((date) => date.status !== "FUTURE").map((date) => (
-                    <tr key={date.date} className={date.date === selectedDate ? "bg-slate-100" : "hover:bg-gray-50"}>
+                    <tr key={date.date} className={date.date === selectedDate ? "bg-[#eaf3fc]" : tableHoverClass}>
                       <th scope="row" className="px-2.5 py-2.5 font-medium whitespace-nowrap">
                         <button type="button" aria-pressed={date.date === selectedDate} aria-controls="driver-timeline" onClick={() => selectDay(date.date)} className="rounded underline decoration-slate-400 underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2">
                           {detailsByDate[date.date].title}
@@ -245,7 +247,7 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
         </section>
 
         <div className="min-w-0 space-y-3 2xl:space-y-4">
-          <section id="driver-timeline" aria-labelledby="timeline-title" className="flex min-w-0 scroll-mt-3 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white lg:max-h-[max(25rem,calc(100dvh-10rem))] 2xl:max-h-[max(19rem,calc(100dvh-23rem))]">
+          <section id="driver-timeline" aria-labelledby="timeline-title" className={`${panelClass} flex min-w-0 scroll-mt-3 flex-col overflow-hidden lg:max-h-[max(25rem,calc(100dvh-10rem))] 2xl:max-h-[max(19rem,calc(100dvh-23rem))]`}>
             <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5 sm:px-3.5 2xl:px-4">
               <div aria-live="polite" className="flex flex-wrap items-center gap-2">
                 <h2 id="timeline-title" className="text-sm font-semibold text-slate-900 sm:text-base">{detail.title}</h2>
@@ -331,7 +333,7 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
               )}
             </div>
           </section>
-          <aside aria-labelledby="wide-monthly-evidence" className="hidden rounded-xl border border-slate-200 bg-white p-4 2xl:block">
+          <aside aria-labelledby="wide-monthly-evidence" className={`${panelClass} hidden p-4 2xl:block`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 id="wide-monthly-evidence" className="text-sm font-semibold text-slate-900">Monthly evidence</h3>
               <span className="text-xs text-slate-600">DTC {dtcLinkStatus === "linked" ? "linked" : "unmapped"}</span>
@@ -363,7 +365,7 @@ function PaymentRegister({ rows, available, selectedDate, onSelect }: {
       {rows.length ? (
         <div role="region" aria-label="Payment register rows" tabIndex={0} className={`max-h-80 ${monthTableScroll}`}>
           <table className="w-full text-left text-xs 2xl:text-[13px]">
-            <thead className="sticky top-0 bg-slate-50 text-slate-600">
+            <thead className={`${tableHeadClass} sticky top-0 z-10`}>
               <tr>{["Date", "Payment type", "Qty", "Job / Trip / Reason"].map((label) => <th key={label} scope="col" className="px-2 py-2 font-semibold">{label}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -395,13 +397,13 @@ function DayStep({ label, disabled, onClick, children }: {
   label: string; disabled: boolean; onClick: () => void; children: React.ReactNode;
 }) {
   return <button type="button" aria-label={label} disabled={disabled} onClick={onClick}
-    className="size-7 rounded-md border border-slate-200 text-base leading-none font-semibold text-slate-700 enabled:hover:bg-slate-100 disabled:opacity-35">{children}</button>;
+    className={`${buttonClass} size-7 px-0 text-base leading-none font-semibold`}>{children}</button>;
 }
 
 function SummaryStat({ status, count }: { status: typeof calendarLegend[number]; count: number }) {
   const { label, tone } = dayStyles[status];
   return (
-    <dl className="flex min-w-0 items-center justify-between gap-1 rounded-lg border border-slate-200 bg-white px-1.5 py-1.5 sm:gap-1.5 sm:px-3 sm:py-2">
+    <dl className={`${panelClass} flex min-w-0 items-center justify-between gap-1 px-1.5 py-1.5 sm:gap-1.5 sm:px-3 sm:py-2`}>
       <dt className="flex min-w-0 items-center gap-1 text-[11px] leading-tight font-medium text-slate-700 sm:gap-1.5 sm:text-xs">
         <span aria-hidden="true" className={`inline-flex size-3.5 shrink-0 items-center justify-center rounded text-xs sm:size-4 ${tone}`}>{dayStyles[status].mark}</span>
         {label}

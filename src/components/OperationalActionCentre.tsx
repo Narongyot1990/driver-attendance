@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
 import AttendanceMonthPicker from "./AttendanceMonthPicker";
-import { controlClass, labelClass } from "./DriverOverviewTable";
+import { controlClass, labelClass, panelClass as panel, primaryButtonClass, tableHeadClass, tableHeadingClass, tableHoverClass, toolbarClass } from "./ui-styles";
 import { saveOperationalAction } from "@/app/operational-actions/actions";
 import { toDateTimeDMY } from "@/lib/date";
 import {
@@ -11,7 +11,6 @@ import {
   initialActionStatus, reviewActionStatus, type OperationalActionRow,
 } from "@/lib/operational-actions";
 
-const panel = "rounded-xl border border-slate-200 bg-white shadow-sm";
 const field = `${controlClass} min-w-0`;
 
 function offsetMonth(month: string, offset: number) {
@@ -104,7 +103,7 @@ export default function OperationalActionCentre({ month, currentMonth, siteCodes
 
   return (
     <>
-      <div className="flex flex-wrap items-end gap-2">
+      <div className={`${toolbarClass} flex shrink-0 flex-wrap items-end gap-2`}>
         <div>
           <span className={labelClass}>Month</span>
           <div className="flex items-center gap-1">
@@ -144,10 +143,10 @@ export default function OperationalActionCentre({ month, currentMonth, siteCodes
           <h2 id="action-queue" className="p-3 font-bold text-slate-950">Action Queue <span className="text-xs font-medium text-slate-600">({visible.length})</span></h2>
           <div role="region" aria-label="Scrollable action queue" tabIndex={0} className="max-h-[54dvh] min-h-0 overflow-auto overscroll-contain rounded-b-xl lg:max-h-none lg:flex-1">
             <table className="w-full min-w-[32rem] text-left text-xs">
-              <thead className="sticky top-0 bg-slate-50 text-slate-600"><tr>{["Driver", "CPO", "TENKO result", "Event time", "Owner", "Status"].map((label) => <th key={label} scope="col" className="px-2.5 py-2.5">{label}</th>)}</tr></thead>
+              <thead className={`${tableHeadClass} sticky top-0 z-10`}><tr>{["Driver", "CPO", "TENKO result", "Event time", "Owner", "Status"].map((label) => <th key={label} scope="col" className={tableHeadingClass}>{label}</th>)}</tr></thead>
               <tbody>
                 {visible.map((row) => (
-                  <tr key={row.id} className={row.id === selected?.id ? "bg-[#eaf3fc]" : "hover:bg-slate-50"}>
+                  <tr key={row.id} className={row.id === selected?.id ? "bg-[#eaf3fc]" : tableHoverClass}>
                     <td className="border-t border-slate-100 p-2.5"><button type="button" aria-pressed={row.id === selected?.id} onClick={() => { setSelectedId(row.id); setFeedback(undefined); }} className="text-left font-semibold hover:underline">{row.employeeName}<span className="block font-normal text-slate-600">{row.employeeCode}</span></button></td>
                     <td className="border-t border-slate-100 p-2.5">{row.siteCode}</td>
                     <td className="border-t border-slate-100 p-2.5"><AlcoholResult row={row} /></td>
@@ -165,7 +164,7 @@ export default function OperationalActionCentre({ month, currentMonth, siteCodes
           <section aria-labelledby="action-detail" className={`${panel} min-h-0 min-w-0 space-y-3 p-3 sm:p-4 lg:overflow-y-auto lg:overscroll-contain lg:[scrollbar-gutter:stable]`}>
             <div className="flex flex-wrap items-center gap-2"><h2 id="action-detail" className="text-lg font-bold">{selected.employeeName}</h2><CaseStatus row={selected} /></div>
             <p className="text-xs text-slate-600">{selected.employeeCode} · {selected.siteCode} · TENKO #{selected.id}</p>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+            <div className={`${toolbarClass} text-xs`}>
               <h3 className="font-semibold">TENKO evidence</h3>
               <time dateTime={selected.testAt}>{toDateTimeDMY(new Date(selected.testAt))}</time>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -186,9 +185,9 @@ export default function OperationalActionCentre({ month, currentMonth, siteCodes
               </select></label>
               <label className="col-span-2 grid gap-1 text-xs">Investigation result<select name="outcome" defaultValue={selected.history.at(-1)?.outcome ?? ""} className={field}><option value="">Select result</option>{actionOutcomes.map((value) => <option key={value}>{value}</option>)}</select></label>
               <label className="col-span-2 grid gap-1 text-xs">Action taken / notes<textarea name="notes" rows={3} maxLength={2000} className="rounded-lg border border-slate-200 p-2 text-sm" /></label>
-              <button type="submit" disabled={pending} className="col-span-2 justify-self-end rounded-lg bg-[#1467b1] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">{pending ? "Saving…" : selected.status ? "Save update" : "Save first action"}</button>
+              <button type="submit" disabled={pending} className={`${primaryButtonClass} col-span-2 justify-self-end`}>{pending ? "Saving…" : selected.status ? "Save update" : "Save first action"}</button>
             </form>
-            <details className="rounded-lg bg-slate-50 p-2.5 text-xs">
+            <details className={`${toolbarClass} text-xs`}>
               <summary className="cursor-pointer font-semibold">Action history ({selected.history.length})</summary>
               {selected.history.length > 0 ? (
                 <div role="region" aria-label="Action history entries" tabIndex={0}

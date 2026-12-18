@@ -1,5 +1,7 @@
 "use client";
 
+import { controlClass, labelClass, primaryButtonClass } from "./ui-styles";
+
 import Form from "next/form";
 import { NavigationLabel } from "./NavigationLink";
 import { usePendingNavigation } from "./AppNavigation";
@@ -23,8 +25,8 @@ export default function AttendanceMonthPicker({ path, month, currentMonth, compa
         if (typeof selectedMonth === "string") navigate(`${path}?month=${encodeURIComponent(selectedMonth)}`);
       }}
     >
-      <label className="relative flex min-w-0 flex-col gap-1 text-xs font-semibold text-gray-600">
-        <span className={compact ? "sr-only" : undefined}>Attendance month</span>
+      <label className="relative flex min-w-0 flex-col">
+        <span className={compact ? "sr-only" : labelClass}>Attendance month</span>
         <input
           key={month}
           type="month"
@@ -36,14 +38,14 @@ export default function AttendanceMonthPicker({ path, month, currentMonth, compa
             const selectedMonth = event.currentTarget.value;
             if (selectedMonth) navigate(`${path}?month=${encodeURIComponent(selectedMonth)}`);
           }}
-          className="h-9 w-41 min-w-0 max-w-full rounded-lg border border-gray-300 bg-white px-2.5 text-sm text-gray-900"
+          className={`${controlClass} w-41 min-w-0 max-w-full`}
         />
       </label>
       {showSubmit && <button
         type="submit"
         disabled={pending}
         aria-busy={pending || undefined}
-        className="h-9 shrink-0 rounded-lg bg-gray-900 px-3 text-sm font-semibold text-white enabled:hover:bg-gray-700 disabled:cursor-progress disabled:opacity-70"
+        className={`${primaryButtonClass} shrink-0 disabled:cursor-progress`}
       >
         <NavigationLabel pending={pending}>View month</NavigationLabel>
       </button>}

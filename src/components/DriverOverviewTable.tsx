@@ -1,5 +1,7 @@
 "use client";
 
+import { buttonClass, controlClass, labelClass, panelClass, tableHeadClass, tableHeadingClass, tableHoverClass, toolbarClass, workspaceClass } from "./ui-styles";
+
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import DriverDetailsLink from "./DriverDetailsLink";
 import ColumnPicker, { useVisibleColumns } from "./ColumnPicker";
@@ -73,9 +75,7 @@ function cellContent(key: string, driver: OverviewDriver): ReactNode {
   }
 }
 
-export const controlClass = "h-9 rounded-md border border-[#cbd9ea] bg-white px-2.5 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-[#1467b1]";
-export const buttonClass = `${controlClass} whitespace-nowrap enabled:hover:bg-[#edf5fc] disabled:opacity-50`;
-export const labelClass = "mb-1 block text-[11px] font-medium text-[#405b78]";
+export { buttonClass, controlClass, labelClass } from "./ui-styles";
 const cellClass = "border-b border-[#e0e8f0] px-2.5 py-2 align-middle";
 
 function useOverviewFilters() {
@@ -96,7 +96,7 @@ export function DriverOverviewWorkspace({ children }: { children: ReactNode }) {
   const filters = useOverviewFilters();
   return (
     <OverviewFilters.Provider value={filters}>
-      <main className="flex w-full min-w-0 flex-1 flex-col gap-3 bg-white px-2.5 py-3 sm:px-4 lg:has-[#monthly-attendance]:h-dvh lg:has-[#monthly-attendance]:flex-none">
+      <main className={`${workspaceClass} lg:has-[#monthly-attendance]:h-dvh lg:has-[#monthly-attendance]:flex-none`}>
         <h1 className="sr-only">Driver Attendance</h1>
         {children}
       </main>
@@ -169,7 +169,7 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
 
   return (
     <section aria-label="Daily attendance" className="flex min-w-0 flex-col gap-3">
-      <div className="grid min-w-0 grid-cols-2 items-end gap-3 rounded-lg border border-[#d6e2f0] bg-[#f4f7fb] p-3 md:grid-cols-4 2xl:grid-cols-[auto_auto_repeat(4,minmax(5rem,1fr))_minmax(7rem,2fr)_auto]">
+      <div className={`${toolbarClass} grid min-w-0 grid-cols-2 items-end gap-3 md:grid-cols-4 2xl:grid-cols-[auto_auto_repeat(4,minmax(5rem,1fr))_minmax(7rem,2fr)_auto]`}>
         <div className="col-span-2 min-w-0 2xl:col-span-1">
           <label htmlFor="attendance-work-date" className={labelClass}>Register date</label>
           <div className="flex items-center gap-1.5">
@@ -199,7 +199,7 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
 
       <div aria-label="Attendance summary" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {kpis.map(({ label, value }) => (
-          <div key={label} className="flex min-h-[4.5rem] min-w-0 flex-col items-start justify-center gap-1 rounded-lg border border-[#d6e2f0] bg-white px-2.5 py-2 sm:px-3">
+          <div key={label} className={`${panelClass} flex min-h-[4.5rem] min-w-0 flex-col items-start justify-center gap-1 px-2.5 py-2 sm:px-3`}>
             <span className="text-[22px] leading-6 font-bold tabular-nums">{value ?? "—"}</span>
             <span className="text-[11px] leading-tight text-[#405b78]">{label}</span>
           </div>
@@ -217,16 +217,16 @@ export default function DriverOverviewTable({ drivers, sites, workDate, today, n
           <colgroup>
             {visible.map(([key]) => <col key={key} className={colWidth[key] ?? "w-[5rem]"} />)}
           </colgroup>
-          <thead className="sticky top-0 z-10 bg-[#f1f5fa]">
+          <thead className={`${tableHeadClass} sticky top-0 z-10`}>
             <tr>
               {visible.map(([key, header], index) => (
-                <th key={key} scope="col" title={colTitle[key]} className={`border-b border-[#dce6f1] px-2.5 py-2.5 text-left text-[11px] leading-tight font-medium whitespace-normal text-[#405b78] ${frozenClass[index] ? `${frozenClass[index]} bg-[#f1f5fa]` : ""}`}>{header}</th>
+                <th key={key} scope="col" title={colTitle[key]} className={`${tableHeadingClass} whitespace-normal ${frozenClass[index] ? `${frozenClass[index]} bg-[#f1f5fa]` : ""}`}>{header}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {filtered.map((driver) => (
-              <tr key={driver.id} className="group h-14 hover:bg-[#f7faff]">
+              <tr key={driver.id} className={`group h-14 ${tableHoverClass}`}>
                 {visible.map(([key], index) => index === 0 ? (
                   <th key={key} scope="row" className={`${cellClass} ${frozenClass[0]} bg-white text-left font-normal group-hover:bg-[#f7faff]`}>
                     <DriverDetailsLink id={driver.id} month={workDate.slice(0, 7)} date={workDate} title={driver.name}

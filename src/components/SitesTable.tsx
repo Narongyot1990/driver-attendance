@@ -1,5 +1,7 @@
 "use client";
 
+import { buttonClass, controlClass, labelClass, panelClass, primaryButtonClass, tableHeadClass, tableHeadingClass, tableHoverClass, toolbarClass } from "./ui-styles";
+
 import { useState } from "react";
 import { addSiteAction, updateSiteAction, removeSiteAction } from "@/app/sites/actions";
 
@@ -38,40 +40,40 @@ export default function SitesTable({ sites, onChanged }: { sites: Site[]; onChan
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-gray-200 bg-white p-4">
-        <label className="flex flex-col gap-1 text-xs font-semibold text-gray-500">
-          Site code
+    <div className="flex w-full max-w-3xl flex-col gap-3">
+      <div className={`${toolbarClass} flex flex-wrap items-end gap-2`}>
+        <label className="min-w-0">
+          <span className={labelClass}>Site code</span>
           <input
             value={newCode}
             onChange={(e) => setNewCode(e.target.value)}
             placeholder="e.g. NKS"
             maxLength={8}
-            className="w-32 rounded-md border border-gray-300 px-2.5 py-1.5 text-sm font-normal text-gray-900"
+            className={`${controlClass} w-24 max-w-full`}
           />
         </label>
-        <label className="flex flex-col gap-1 text-xs font-semibold text-gray-500">
-          Site name
+        <label className="min-w-0">
+          <span className={labelClass}>Site name</span>
           <input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="e.g. Nakhon Sawan"
-            className="w-56 rounded-md border border-gray-300 px-2.5 py-1.5 text-sm font-normal text-gray-900"
+            className={`${controlClass} w-48 max-w-full`}
           />
         </label>
         <button
           onClick={handleAdd}
-          className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800"
+          className={primaryButtonClass}
         >
           + Add site
         </button>
       </div>
       {error && <div className="text-xs font-semibold text-red-600">{error}</div>}
 
-      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
-        <table className="w-full border-collapse text-sm">
-          <thead>
-            <tr className="bg-gray-50">
+      <div className={`${panelClass} max-h-[min(70dvh,38rem)] overflow-auto`}>
+        <table className="w-full border-separate border-spacing-0 text-xs">
+          <thead className={`${tableHeadClass} sticky top-0 z-10`}>
+            <tr>
               <Th>Code</Th>
               <Th>Name</Th>
               <Th />
@@ -79,7 +81,7 @@ export default function SitesTable({ sites, onChanged }: { sites: Site[]; onChan
           </thead>
           <tbody>
             {sites.map((s) => (
-              <tr key={s.code} className="border-t border-gray-100">
+              <tr key={s.code} className={tableHoverClass}>
                 <Td>
                   <span className="rounded-md bg-gray-100 px-2 py-1 text-xs font-bold text-gray-700">{s.code}</span>
                 </Td>
@@ -87,13 +89,14 @@ export default function SitesTable({ sites, onChanged }: { sites: Site[]; onChan
                   <input
                     defaultValue={s.name}
                     onBlur={(e) => handleUpdate(s.code, e.target.value.trim() || s.code)}
-                    className="w-full max-w-xs rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                    aria-label={`Name of site ${s.code}`}
+                    className={`${controlClass} w-full max-w-xs`}
                   />
                 </Td>
                 <Td>
                   <button
                     onClick={() => handleRemove(s.code)}
-                    className="rounded-md px-2.5 py-1 text-xs font-semibold text-gray-400 hover:bg-red-50 hover:text-red-600"
+                    className={`${buttonClass} text-rose-800 enabled:hover:bg-rose-50`}
                   >
                     Remove
                   </button>
@@ -116,12 +119,12 @@ export default function SitesTable({ sites, onChanged }: { sites: Site[]; onChan
 
 function Th({ children }: { children?: React.ReactNode }) {
   return (
-    <th className="whitespace-nowrap px-3.5 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+    <th scope="col" className={tableHeadingClass}>
       {children}
     </th>
   );
 }
 
 function Td({ children }: { children: React.ReactNode }) {
-  return <td className="px-3.5 py-2.5 align-middle">{children}</td>;
+  return <td className="border-b border-[#e0e8f0] px-2.5 py-2 align-middle">{children}</td>;
 }

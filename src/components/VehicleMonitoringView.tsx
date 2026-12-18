@@ -6,7 +6,7 @@ import { pageDataQuery, useVehicleSiteSave } from "@/lib/page-data";
 import { toDateTimeDMY, toDateTimeDMYSec, toTimeStr } from "@/lib/date";
 import { dltActionStatuses, vehicleLiveKey, vehiclePollMs, vehicleStatus, type DltActionStatus, type DltCase, type Vehicle, type VehicleReport, type VehicleStatus } from "@/lib/vehicle-monitoring";
 import VehicleDltActions, { DltStatus } from "@/components/VehicleDltActions";
-import { controlClass as control, buttonClass as button, labelClass } from "./DriverOverviewTable";
+import { controlClass as control, buttonClass as button, labelClass, panelClass, primaryButtonClass, rowBorderClass, tabClass, tabGroupClass, tableHeadClass, tableHeadingClass, tableHoverClass, toolbarClass, workspaceClass } from "./ui-styles";
 
 const missingSite = "_unassigned";
 const statuses: Record<VehicleStatus, string> = {
@@ -135,33 +135,25 @@ export default function VehicleMonitoringView({ currentMonth }: { currentMonth: 
   }
 
   return (
-    <main className="flex h-dvh min-h-0 w-full flex-col gap-2 overflow-hidden px-3 py-3 sm:gap-3 sm:px-5 sm:py-4">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold text-slate-950">Vehicle Monitoring</h1>
+    <main className={`${workspaceClass} h-dvh min-h-0 flex-none overflow-hidden`}>
+      <h1 className="sr-only">Vehicle Monitoring</h1>
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <nav className={tabGroupClass} aria-label="Vehicle views">
+          {(["live", "history"] as const).map((mode) => <button key={mode} type="button" aria-pressed={view === mode}
+            onClick={() => { setView(mode); setLimit(100); }} className={tabClass(view === mode)}>
+            {mode === "live" ? "Current monitoring" : "DLTReport History"}
+          </button>)}
+        </nav>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-xs tabular-nums text-slate-600" role="status">{updating ? "Pulling DTC data…" : available ? `Last pull ${stamp(query.data?.fetchedAt ?? null)} ICT` : "Awaiting DTC data"}</span>
           <button type="button" className={button} onClick={() => void query.refetch()} disabled={updating}>Pull data</button>
+          <span className="text-xs tabular-nums text-slate-600" role="status">
+            {view === "live" ? "Auto pull every 2 min" : "DTC report 04 · through yesterday"}
+            {updating ? " · Pulling DTC data…" : available ? ` · Last pull ${stamp(query.data?.fetchedAt ?? null)} ICT` : ""}
+          </span>
         </div>
       </header>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex gap-0.5 rounded-lg border border-[#d6e2f0] bg-[#f4f7fb] p-1" aria-label="Vehicle views">
-          {(["live", "history"] as const).map((mode) => <button key={mode} type="button" aria-pressed={view === mode}
-            onClick={() => { setView(mode); setLimit(100); }} className={`rounded-md px-3 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#1467b1] ${view === mode ? "bg-[#1467b1] text-white" : "text-[#405b78] hover:bg-[#eaf3fc]"}`}>
-            {mode === "live" ? "Current monitoring" : "DLTReport History"}
-          </button>)}
-        </div>
-        <span className="text-xs text-slate-600">{view === "live" ? "Auto pull every 2 min" : "DTC report 04 · through yesterday"}</span>
-      </div>
-
-      {view === "live" && <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2">
-        {cards.map((card) => <button key={card.filter} type="button" aria-pressed={filter === card.filter} onClick={() => setFilter(card.filter)}
-          className={`flex min-h-10 items-center justify-between gap-2 rounded-md border px-2.5 py-1 text-left text-xs sm:text-sm ${filter === card.filter ? "border-[#1467b1] bg-[#eaf3fc]" : "border-slate-200 bg-white hover:border-slate-400"}`}>
-          <span>{card.label}</span><strong className={`text-lg tabular-nums ${card.filter === "no-card" ? "text-rose-800" : "text-slate-950"}`}>{available ? card.value : "—"}</strong>
-        </button>)}
-      </div>}
-
-      <div className="flex flex-wrap items-end gap-1.5 sm:gap-2">
+      <div className={`${toolbarClass} flex flex-wrap items-end gap-2`}>
         <div className="min-w-40 flex-1">
           <label htmlFor="vehicle-search" className={labelClass}>Search</label>
           <input id="vehicle-search" type="search" placeholder="Search registration or vehicle" className={`${control} w-full`} value={search} onChange={(e) => { setSearch(e.target.value); setLimit(100); }} />
@@ -183,6 +175,14 @@ export default function VehicleMonitoringView({ currentMonth }: { currentMonth: 
         {view === "live" ? <MobileSort fields={liveFields} sort={liveSort} onSort={sortLive} /> : <MobileSort fields={historyFields} sort={historySort} onSort={sortHistory} />}
       </div>
 
+      {view === "live" && <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4">
+        {cards.map((card) => <button key={card.filter} type="button" aria-pressed={filter === card.filter} onClick={() => setFilter(card.filter)}
+          className={`${panelClass} flex min-w-0 flex-col-reverse items-start justify-center gap-1 px-2.5 py-2 text-left hover:bg-[#f7faff] aria-pressed:border-[#1467b1] aria-pressed:bg-[#eaf3fc]`}>
+          <span className="text-[11px] leading-tight text-[#405b78]">{card.label}</span>
+          <strong className={`text-xl leading-6 tabular-nums ${card.filter === "no-card" ? "text-rose-800" : "text-slate-950"}`}>{available ? card.value : "—"}</strong>
+        </button>)}
+      </div>}
+
       {view === "history" && <div className="flex flex-wrap items-center gap-1.5" aria-label="Follow-up filters">
         {(["all", ...dltActionStatuses] as const).map((status) => <button type="button" key={status} aria-pressed={followUp === status}
           className={`rounded-md border px-2.5 py-1 text-xs font-medium ${followUp === status ? "border-[#1467b1] bg-[#eaf3fc] text-[#175484]" : "border-slate-200 bg-white text-slate-700 hover:border-slate-400"}`}
@@ -192,10 +192,10 @@ export default function VehicleMonitoringView({ currentMonth }: { currentMonth: 
       </div>}
 
       {failed && <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">{available ? "DTC pull failed. Showing the last successful snapshot." : count ? "DTC data is unavailable. Showing saved cases." : "DTC data is temporarily unavailable."}</p>}
-      <section aria-label={view === "live" ? "Current vehicles" : "DTC incident history"} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white">
+      <section aria-label={view === "live" ? "Current vehicles" : "DTC incident history"} className={`${panelClass} flex min-h-0 flex-1 flex-col overflow-hidden`}>
         <div ref={tableScroll} className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full table-fixed text-left text-xs leading-4 sm:text-[13px]">
-            <thead className="sticky top-0 z-10 bg-slate-100 text-xs font-semibold leading-6 text-slate-700">
+          <table className="w-full table-fixed text-left text-xs leading-4">
+            <thead className={`${tableHeadClass} sticky top-0 z-10`}>
               {view === "live" ? <tr>
                 <SortHeader column="vehicle" sort={liveSort} onSort={sortLive} className="w-[38%] md:w-[23%]">Vehicle / registration</SortHeader>
                 <SortHeader column="cpo" sort={liveSort} onSort={sortLive} className="w-[22%] md:w-[12%]">CPO</SortHeader>
@@ -212,8 +212,8 @@ export default function VehicleMonitoringView({ currentMonth }: { currentMonth: 
                 <SortHeader column="followUp" sort={historySort} onSort={sortHistory} className="w-[45%] md:w-[18%]">Follow-up</SortHeader>
               </tr>}
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {view === "live" ? currentRows.map(({ row, status }) => <tr key={row.gpsId} className="hover:bg-slate-50" onClick={() => setDetail({ mode: "live", id: row.gpsId })}>
+            <tbody className={rowBorderClass}>
+              {view === "live" ? currentRows.map(({ row, status }) => <tr key={row.gpsId} className={tableHoverClass} onClick={() => setDetail({ mode: "live", id: row.gpsId })}>
                 <VehicleName registration={row.registration} name={row.name} onOpen={() => setDetail({ mode: "live", id: row.gpsId })} />
                 <SiteCell site={row.site} />
                 <td className={`${cell} hidden lg:table-cell`}>{status === "stale" ? "Unknown" : row.motion === "moving" ? "Moving" : "Stationary"}</td>
@@ -223,7 +223,7 @@ export default function VehicleMonitoringView({ currentMonth }: { currentMonth: 
                 <td className={`${cell} hidden tabular-nums lg:table-cell`}>{row.speed === null || status === "stale" ? "—" : `${row.speed} km/h`}</td>
               </tr>) : scopedHistory.slice(0, limit).map((row) => {
                 const open = () => setDetail({ mode: "history", id: row.id });
-                return <tr key={row.id} className="hover:bg-slate-50" onClick={open}>
+                return <tr key={row.id} className={tableHoverClass} onClick={open}>
                   <VehicleName registration={row.registration} name={row.name} onOpen={open} />
                   <SiteCell site={row.site} /><td className={`${cell} hidden tabular-nums md:table-cell`}>{sourceStamp(row.start)}</td>
                   <td className={`${cell} hidden tabular-nums lg:table-cell`}>{sourceStamp(row.end)}</td>
@@ -257,7 +257,7 @@ function SortHeader<Key extends string>({ column, sort, onSort, className = "", 
   column: Key; sort: Sort<Key> | null; onSort: (key: Key) => void; className?: string; children: ReactNode;
 }) {
   const active = sort?.key === column;
-  return <th scope="col" aria-sort={active ? sort.descending ? "descending" : "ascending" : undefined} className={`${cell} ${className}`}>
+  return <th scope="col" aria-sort={active ? sort.descending ? "descending" : "ascending" : undefined} className={`${tableHeadingClass} ${className}`}>
     <button type="button" className="inline-flex max-w-full items-center gap-1 text-left leading-4 hover:text-[#1467b1] focus-visible:outline-2 focus-visible:outline-[#1467b1]" onClick={() => onSort(column)}>
       <span>{children}</span><span aria-hidden="true" className={active ? "text-[#1467b1]" : "text-slate-500"}>{active ? sort.descending ? "↓" : "↑" : "↕"}</span>
     </button>
@@ -357,7 +357,7 @@ function VehicleDetails({ vehicle, incident, month, sites, now, onClose, onSave 
       <label htmlFor="vehicle-cpo" className="mb-1 block text-sm font-medium">Assigned CPO</label>
       <div className="flex gap-2"><select id="vehicle-cpo" value={cpo} className={`${control} min-w-0 flex-1`} onChange={(e) => { setCpo(e.target.value); setMessage(""); }}>
         <option value="">Unassigned</option>{sites.map(({ code, name }) => <option key={code} value={code}>{code} · {name}</option>)}
-      </select><button type="submit" className={button} disabled={saving || cpo === (vehicle.site ?? "")}>{saving ? "Saving…" : "Save CPO"}</button></div>
+      </select><button type="submit" className={primaryButtonClass} disabled={saving || cpo === (vehicle.site ?? "")}>{saving ? "Saving…" : "Save CPO"}</button></div>
       <p role="status" className="mt-1 text-xs text-slate-600">{message}</p>
     </form>}
   </dialog>;
