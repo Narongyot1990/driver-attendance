@@ -72,8 +72,14 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
   dtcLinkStatus: "linked" | "unmapped";
   tenkoAvailable: boolean;
 }) {
-  const planToneByCode = Object.fromEntries(shiftPlanCodes.map((c) => [c.code, c.tone]));
   const planLabelByCode = Object.fromEntries(shiftPlanCodes.map((c) => [c.code, c.label]));
+  // A soft full-cell tint, not a text chip — a day already carries a date
+  // number, a status mark, times and sometimes an incentive badge, so one
+  // more small label reads as noise. Color alone (paired with the legend)
+  // carries the same information with one fewer thing to parse per cell.
+  const planBgByCode: Record<ShiftPlanCode, string> = {
+    DS: "bg-amber-50", NS: "bg-indigo-50", OFF: "bg-slate-100", AN: "bg-emerald-50", SL: "bg-rose-50", PL: "bg-sky-50",
+  };
   const [selectedDate, setSelectedDate] = useState(defaultSelected);
   const [view, setView] = useState<(typeof views)[number]["id"]>("calendar");
   const day = days[selectedDate - 1];
@@ -162,15 +168,12 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
                       aria-current={current ? "date" : undefined}
                       aria-controls="driver-timeline"
                       onClick={() => selectDay(date.date)}
-                      className={`flex min-h-12 min-w-0 flex-col rounded-md border p-1 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-700 sm:min-h-[3.45rem] sm:px-1.5 2xl:min-h-[clamp(3.5rem,7dvh,5.25rem)] 2xl:p-2 ${selected ? "border-[#1467b1] bg-[#eaf3fc] ring-1 ring-inset ring-[#1467b1]" : date.status === "FUTURE" ? "border-dashed border-slate-200 text-slate-500 hover:bg-slate-50" : "border-slate-200 text-slate-900 hover:border-blue-300 hover:bg-slate-50"}`}
+                      className={`flex min-h-12 min-w-0 flex-col rounded-md border p-1 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-700 sm:min-h-[3.45rem] sm:px-1.5 2xl:min-h-[clamp(3.5rem,7dvh,5.25rem)] 2xl:p-2 ${selected ? "border-[#1467b1] bg-[#eaf3fc] ring-1 ring-inset ring-[#1467b1]" : date.status === "FUTURE" ? `border-dashed border-slate-200 text-slate-500 hover:brightness-95 ${plannedCode ? planBgByCode[plannedCode] : ""}` : `border-slate-200 text-slate-900 hover:border-blue-300 hover:brightness-95 ${plannedCode ? planBgByCode[plannedCode] : ""}`}`}
                     >
                       <span className="flex w-full items-center justify-between gap-1">
                         <span className={`text-xs leading-4 font-semibold tabular-nums 2xl:text-sm ${current ? "underline underline-offset-2" : ""}`}>{date.date}</span>
-                        <span className="flex shrink-0 items-center gap-0.5">
-                          {plannedCode && <span aria-hidden="true" title={planLabelByCode[plannedCode]} className={`rounded px-0.5 text-[9px] leading-[14px] font-bold sm:text-[10px] ${planToneByCode[plannedCode]}`}>{plannedCode}</span>}
-                          <span aria-hidden="true" className={`flex size-3.5 shrink-0 items-center justify-center rounded text-[10px] leading-none font-bold sm:size-4 ${style.mark ? style.tone : "invisible"}`}>
-                            {style.mark}
-                          </span>
+                        <span aria-hidden="true" className={`flex size-3.5 shrink-0 items-center justify-center rounded text-[10px] leading-none font-bold sm:size-4 ${style.mark ? style.tone : "invisible"}`}>
+                          {style.mark}
                         </span>
                       </span>
                       {checkIn && <span aria-hidden="true" className="mt-0.5 hidden text-[10px] leading-3 text-slate-600 tabular-nums sm:block 2xl:mt-1 2xl:text-xs">
@@ -194,8 +197,11 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
                   );
                 })}
                 <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="rounded bg-amber-100 px-1 font-semibold text-amber-950">+</span> Incentive units</span>
-                <span className="inline-flex items-center gap-1 border-l border-gray-200 pl-2.5">
-                  <span aria-hidden="true" className="rounded bg-slate-100 px-1 font-semibold text-slate-700">NS</span> Planned shift (Shift Planner)
+                <span className="inline-flex items-center gap-2 border-l border-gray-200 pl-2.5">
+                  <span aria-hidden="true" className="flex items-center gap-1">
+                    {shiftPlanCodes.map(({ code }) => <span key={code} title={planLabelByCode[code]} className={`size-3 rounded-sm ${planBgByCode[code]}`} />)}
+                  </span>
+                  Planned shift (Shift Planner)
                 </span>
                 <a href="#driver-timeline" className="ml-auto font-semibold text-blue-800 underline underline-offset-2 lg:hidden">Day details ↓</a>
               </div>
