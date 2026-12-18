@@ -157,7 +157,11 @@ function getOverviewSources(month: AttendanceMonth, pull: boolean) {
       // Month-aware, not a blanket active:true — a driver who resigned
       // keeps showing up (with their real data) for every month up to and
       // including the one they left in; only later months exclude them.
-      where: { OR: [{ resignationDate: null }, { resignationDate: { gte: month.startDate } }] },
+      // On MongoDB, resignationDate: null only matches a document where the
+      // field is explicitly null — most employees have it entirely unset
+      // (added after they were created), which Prisma treats as a distinct
+      // state (isSet: false) and that filter alone would silently exclude.
+      where: { OR: [{ resignationDate: null }, { resignationDate: { isSet: false } }, { resignationDate: { gte: month.startDate } }] },
       orderBy: { id: "asc" },
       select: { id: true, firstName: true, lastName: true, siteCode: true, nationalId: true, resignationDate: true },
     }),
