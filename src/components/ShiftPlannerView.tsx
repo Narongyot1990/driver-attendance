@@ -35,7 +35,11 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
     if (data) setEntries(data.entries);
   }, [data]);
 
-  const [operator, setOperator] = useState("");
+  // Interim stand-in for a real signed-in reviewer: a fixed role list, not
+  // free text. Defaults to Dispatcher (the common case) so it doesn't need
+  // picking every visit; swap for the user's actual display name once
+  // real auth is in place.
+  const [operator, setOperator] = useState("Dispatcher");
   const [editing, setEditing] = useState(false);
   const [tool, setTool] = useState<Tool | null>(null);
   const [search, setSearch] = useState("");
@@ -295,7 +299,9 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
           </div>
           <div>
             <label htmlFor="planner-operator" className={labelClass}>Your name</label>
-            <input id="planner-operator" type="text" value={operator} onChange={(event) => setOperator(event.target.value)} placeholder="Required to save" className={`${controlClass} w-32`} />
+            <select id="planner-operator" value={operator} onChange={(event) => setOperator(event.target.value)} className={`${controlClass} w-32`}>
+              {["Admin", "Dispatcher", "Site Leader"].map((role) => <option key={role}>{role}</option>)}
+            </select>
           </div>
           <OverviewMultiSelect label="CPO" allLabel="All CPOs" options={data?.sites ?? []} selected={selectedSites} onChange={setSelectedSites} />
           <div>
