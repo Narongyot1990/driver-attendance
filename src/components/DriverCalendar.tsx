@@ -73,12 +73,17 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
   tenkoAvailable: boolean;
 }) {
   const planLabelByCode = Object.fromEntries(shiftPlanCodes.map((c) => [c.code, c.label]));
-  // A soft full-cell tint, not a text chip — a day already carries a date
-  // number, a status mark, times and sometimes an incentive badge, so one
-  // more small label reads as noise. Color alone (paired with the legend)
-  // carries the same information with one fewer thing to parse per cell.
-  const planBgByCode: Record<ShiftPlanCode, string> = {
-    DS: "bg-amber-50", NS: "bg-indigo-50", OFF: "bg-slate-100", AN: "bg-emerald-50", SL: "bg-rose-50", PL: "bg-sky-50",
+  // A colored left edge, not a full-cell tint — a tinted background read
+  // as confusing once every cell in the month had one (hard to tell it
+  // apart from the day's own status). A thin accent on just one edge
+  // still carries the color at a glance without competing with the
+  // status mark, times or incentive badge for the rest of the cell.
+  const planEdgeByCode: Record<ShiftPlanCode, string> = {
+    DS: "border-l-amber-400", NS: "border-l-indigo-400", OFF: "border-l-slate-400",
+    AN: "border-l-emerald-400", SL: "border-l-rose-400", PL: "border-l-sky-400",
+  };
+  const planSwatchByCode: Record<ShiftPlanCode, string> = {
+    DS: "bg-amber-400", NS: "bg-indigo-400", OFF: "bg-slate-400", AN: "bg-emerald-400", SL: "bg-rose-400", PL: "bg-sky-400",
   };
   const [selectedDate, setSelectedDate] = useState(defaultSelected);
   const [view, setView] = useState<(typeof views)[number]["id"]>("calendar");
@@ -168,7 +173,7 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
                       aria-current={current ? "date" : undefined}
                       aria-controls="driver-timeline"
                       onClick={() => selectDay(date.date)}
-                      className={`flex min-h-12 min-w-0 flex-col rounded-md border p-1 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-700 sm:min-h-[3.45rem] sm:px-1.5 2xl:min-h-[clamp(3.5rem,7dvh,5.25rem)] 2xl:p-2 ${selected ? "border-[#1467b1] bg-[#eaf3fc] ring-1 ring-inset ring-[#1467b1]" : date.status === "FUTURE" ? `border-dashed border-slate-200 text-slate-500 hover:brightness-95 ${plannedCode ? planBgByCode[plannedCode] : ""}` : `border-slate-200 text-slate-900 hover:border-blue-300 hover:brightness-95 ${plannedCode ? planBgByCode[plannedCode] : ""}`}`}
+                      className={`flex min-h-12 min-w-0 flex-col rounded-md border p-1 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-700 sm:min-h-[3.45rem] sm:px-1.5 2xl:min-h-[clamp(3.5rem,7dvh,5.25rem)] 2xl:p-2 ${plannedCode ? `border-l-4 ${planEdgeByCode[plannedCode]}` : ""} ${selected ? "border-[#1467b1] bg-[#eaf3fc] ring-1 ring-inset ring-[#1467b1]" : date.status === "FUTURE" ? "border-dashed border-slate-200 text-slate-500 hover:bg-slate-50" : "border-slate-200 text-slate-900 hover:border-blue-300 hover:bg-slate-50"}`}
                     >
                       <span className="flex w-full items-center justify-between gap-1">
                         <span className={`text-xs leading-4 font-semibold tabular-nums 2xl:text-sm ${current ? "underline underline-offset-2" : ""}`}>{date.date}</span>
@@ -199,7 +204,7 @@ export default function DriverCalendar({ monthLabel, days, leadingBlanks, detail
                 <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="rounded bg-amber-100 px-1 font-semibold text-amber-950">+</span> Incentive units</span>
                 <span className="inline-flex items-center gap-2 border-l border-gray-200 pl-2.5">
                   <span aria-hidden="true" className="flex items-center gap-1">
-                    {shiftPlanCodes.map(({ code }) => <span key={code} title={planLabelByCode[code]} className={`size-3 rounded-sm ${planBgByCode[code]}`} />)}
+                    {shiftPlanCodes.map(({ code }) => <span key={code} title={planLabelByCode[code]} className={`size-3 rounded-sm ${planSwatchByCode[code]}`} />)}
                   </span>
                   Planned shift (Shift Planner)
                 </span>
