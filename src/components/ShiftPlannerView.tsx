@@ -203,6 +203,32 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
 
   const toneByCode = Object.fromEntries(shiftPlanCodes.map((c) => [c.code, c.tone]));
 
+  // Fixed summary rows: distinct active drivers in the current CPO/search
+  // scope, counted per calendar start date — a night shift is only ever
+  // counted on the date it starts, never again as a second shift the
+  // morning it ends. A blank cell is unplanned, not off duty: it means no
+  // one has recorded what that driver is doing that day yet.
+  const summaries = useMemo(() => days.map((date) => {
+    let dayShift = 0, nightShift = 0, off = 0, leave = 0, unplanned = 0;
+    for (const employee of employees) {
+      const code = entries[employee.id]?.[date];
+      if (code === "DS") dayShift++;
+      else if (code === "NS") nightShift++;
+      else if (code === "OFF") off++;
+      else if (code === "AN" || code === "SL" || code === "PL") leave++;
+      else unplanned++;
+    }
+    return { dayShift, nightShift, total: dayShift + nightShift, off, leave, unplanned };
+  }), [days, employees, entries]);
+  const summaryRows: { label: string; key: keyof (typeof summaries)[number]; bold?: boolean }[] = [
+    { label: "Day shift", key: "dayShift" },
+    { label: "Night shift", key: "nightShift" },
+    { label: "Total working", key: "total", bold: true },
+    { label: "Off duty", key: "off" },
+    { label: "Leave", key: "leave" },
+    { label: "Unplanned", key: "unplanned" },
+  ];
+
   return (
     <main className="flex h-dvh min-h-0 w-full flex-col gap-3 overflow-hidden px-3 py-3 sm:px-5 sm:py-4">
       <div className="flex shrink-0 flex-wrap items-end justify-between gap-3">
@@ -281,6 +307,15 @@ export default function ShiftPlannerView({ currentMonth }: { currentMonth: strin
                 );
               })}
             </tr>
+            {summaryRows.map(({ label, key, bold }) => (
+              <tr key={key} className={bold ? "bg-slate-100" : "bg-slate-50"}>
+                <th scope="row" className={`sticky left-0 z-20 border-b border-r border-slate-200 px-2 py-1 text-left font-semibold text-slate-600 ${bold ? "bg-slate-100" : "bg-slate-50"}`}>{label}</th>
+                <td className={`sticky left-40 z-20 border-b border-r border-slate-200 ${bold ? "bg-slate-100" : "bg-slate-50"}`}></td>
+                {summaries.map((count, c) => (
+                  <td key={days[c]} className={`border-b border-slate-200 px-0.5 py-1 text-center tabular-nums ${bold ? "font-bold text-slate-900" : "text-slate-700"}`}>{count[key]}</td>
+                ))}
+              </tr>
+            ))}
           </thead>
           <tbody>
             {employees.map((employee, r) => (
